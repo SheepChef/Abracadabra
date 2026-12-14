@@ -18,6 +18,16 @@ export default withMermaid({
   head: [
     ["link", { rel: "icon", href: "/logo.png" }],
     [
+      "link",
+      {
+        rel: "alternate",
+        type: "text/markdown",
+        title: "LLMs Index (llms.txt)",
+        href: "/llms.txt",
+      },
+    ],
+    ["meta", { name: "llms-txt", content: "/llms.txt" }],
+    [
       "meta",
       {
         name: "keywords",
@@ -146,6 +156,7 @@ export default withMermaid({
       { text: "鸣谢", link: "/document/thanks.md" },
       { text: "Demo页", link: "https://abra.js.org" },
       { text: "GitHub仓库", link: "https://github.com/SheepChef/Abracadabra" },
+      { text: "llms.txt", link: "/llms.txt" },
     ],
 
     logo: "/logo.png",
