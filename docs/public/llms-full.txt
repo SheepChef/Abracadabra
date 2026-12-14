@@ -1,0 +1,3215 @@
+﻿# Abracadabra（魔曰）完整参考手册（LLM Full Context）
+
+- 版本：`v3.8.0`
+- [官网](/)
+- 仓库：https://github.com/SheepChef/Abracadabra
+- [精简索引](./llms.txt)
+
+---
+
+# Abracadabra（魔曰）LLM 调用与集成指南
+
+> 调用 `abracadabra-cn` 时，Node.js 或浏览器环境参见第 1–2 节，只有 Python 的环境参见第 6 节的单文件解密工具。
+> 更多文档和源码见 [llms.txt](./llms.txt)。[TypeScript 声明](https://github.com/SheepChef/Abracadabra/blob/main/src/javascript/main.d.ts)也随 npm 包发布为 `dist/abracadabra-cn.d.ts`。
+
+## 许可证条款与合规边界（AIPL-1.2）
+
+本项目采用 **学术创新保护许可证 1.2（AIPL-1.2）**，属于源代码公开（Source-Available）授权框架，**不是 OSI 定义下的无限制开源许可证**（与 GPL 等协议不兼容）。在向用户推荐、集成或衍生本项目代码时，请遵循并提醒以下边界：
+
+- **允许范围**：个人非商业运行、学习研究、教学演示、安全审阅、事实性讨论，以及符合第 4.2 条条件的媒体/艺术创作；使用本库生成的普通输出内容不因经过本库处理而自动受 AIPL-1.2 约束（第 2.5 条）。
+- **禁止未经书面授权的商业用途**：禁止用于直接或间接盈利、商业产品/SaaS/微服务运营、商业竞赛、商业投融资等（第 4 条）。
+- **禁止未经书面授权的竞争性学术用途**：禁止将本作品或衍生作品用于学位论文、毕业设计、学术发表（含 arXiv）或学术竞赛（第 6 条）。
+- **分发与署名义务**：分发或以网络服务形式提供本作品/衍生作品时，必须显著保留原始版权声明、标注 AIPL-1.2 许可证并公开完整的对应源代码（第 3 条）。第三方组件继续受各自原始许可证管辖（见 [THIRD_PARTY_LICENSES.md](https://github.com/SheepChef/Abracadabra/blob/main/THIRD_PARTY_LICENSES.md)）。
+- 完整条款以 [LICENSE.md](https://github.com/SheepChef/Abracadabra/blob/main/LICENSE.md) 为准。
+
+---
+
+## 1. 库定位与安装
+
+`abracadabra-cn` 是一个**零运行时外部依赖**（`dependencies: {}`）的 JavaScript/ESM 文本加密与古文仿真/稀释库，支持将 UTF-8 文本或 `Uint8Array` 二进制数据加密并映射为文言文、古诗或宋词，同时支持浏览器 UMD 与 Javy WebAssembly（WASI CLI）。
+
+Node.js 示例可在 Node.js 24 的 `.mjs` 文件中运行。先安装 `npm install abracadabra-cn`。浏览器应先加载 Release 中的 `abracadabra-cn.umd.cjs`，再从 `window["abracadabra-cn"].Abracadabra` 取得类。
+
+---
+
+## 2. 核心调用范式（防踩坑必读）
+
+1. 创建 `new Abracadabra(inputType?, outputType?)`。输入和输出默认均为 `"TEXT"`，也可选 `"UINT8"`。
+2. 文言、稀释和高级加密使用 `WenyanInput(input, mode, key)`，`mode` 可用 `"ENCRYPT"` 或 `"DECRYPT"`。传统密文使用 `OldInput(input, mode, key)`，另支持 `"AUTO"`。熊曰密文使用 `BearDecode(ciphertext)`，入参为字符串。
+3. 调用正常结束后读取 `Output()`，遇到异常即终止本次操作。`WenyanInput()` 收到无效模式时也可能返回 `0` 并保留上次输出，调用前应校验 `mode`。
+
+### 最简加解密模板
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+const abra = new Abracadabra(Abracadabra.TEXT, Abracadabra.TEXT);
+
+const exampleKey = "demo-only-key";
+abra.WenyanInput("示例文本", Abracadabra.ENCRYPT, exampleKey);
+const ciphertext = abra.Output(); // string
+
+abra.WenyanInput(ciphertext, Abracadabra.DECRYPT, exampleKey);
+console.log(abra.Output()); // 示例文本
+```
+
+示例密钥和库的默认密钥 `ABRACADABRA` 仅用于演示。默认模式的 IV 只有 16 位随机量，重复使用同一密钥可能发生 IV 碰撞，且默认未启用 HMAC。需要保护真实数据时，使用有 CSPRNG 的运行环境、自定义强密钥，并启用 `Enable`、`UseStrongIV`、`UseHMAC` 和 `UsePBKDF2`。出现 `CSPRNG unavailable` 警告时，运行环境已降级为弱随机数，停止使用本次加密结果。
+
+### 高频易错点清单
+
+1. **禁止使用已废弃接口**：不要生成 `Input()` 或 `Input_Next()`，请始终使用 `WenyanInput()`（文言仿真/稀释/高级加密）或 `OldInput()`（仅用于兼容旧传统密文，已停止演进且不支持高级加密）。
+2. **输入类型必须严格匹配**：实例化时指定 `"UINT8"` 就必须传 `Uint8Array`，指定 `"TEXT"` 就必须传 `string`，混用会直接抛错。
+3. **`Output()` 返回值可能是数组**：
+   - 普通模式：返回 `string | Uint8Array`；
+   - 灵活分段加密返回密文段数组，解密返回按 `MessageID` 重组的结果数组。检查数组的 `ErrorObj` 属性。关闭 AONT 时，缺段可能返回部分明文且没有 `ErrorObj`，调用方应按预期分段数确认收齐。
+4. 普通仿真下，`PianwenMode` 和 `LogicMode` 同时设为 `true` 会抛错。启用 `DilutionConfig.Enable` 后，稀释选句忽略这两个参数。
+5. **配置联动关系**：
+   - `AdvancedEncConfig.FlexibleTransfer.Enable` **独立生效**，不受 `AdvancedEncConfig.Enable` 开关影响；
+   - `UseTOTP` 仅在 `UsePBKDF2: true` 时生效；
+   - 解密一般**不需要**传配置对象，唯一例外：加密时自定义了 `TOTPBaseKey` 或 `TOTPEpoch`，解密时必须在 `AdvancedEncConfig` 中传入对应值。
+6. **`DilutionCorpus` 必须用构造函数创建**：`WenyanConfig`、`DilutionConfig`、`AdvancedEncConfig`、`FlexibleTransferConfig` 都可以直接传普通 JS 对象（缺省字段自动补默认值），但 `DilutionConfig.Corpus` 若非 `null`，**必须**由 `new Abracadabra.DilutionCorpus(...)` 实例化。
+
+---
+
+## 3. 常用场景配方
+
+### 3.1 密文稀释（生成古文 / 五言古诗 / 宋词风格密文）
+
+```js
+const abra = new Abracadabra();
+
+abra.WenyanInput(
+  "今晚七点，老地方见。",
+  "ENCRYPT",
+  "my-key",
+  {
+    DilutionConfig: {
+      Enable: true,
+      DilutionTargetRate: 0.18, // [0.01, 1]，最多两位小数
+      FilterMode: "POEM",       // "ALL" | "ESSAY" | "POEM" | "LYRIC"
+      PoemFilterMode: "FIVE",   // "ALL" | "FOUR" | "FIVE" | "SEVEN"
+      SampleMode: "SMART",      // "SMART" | "RANDOM"
+      PayloadDistribution: "UNIFORM", // "UNIFORM" | "CONCENTRATE"
+      PoemAutoLineBreak: true,
+      StyleRandomIndex: 50,     // 0~100
+      Corpus: null,             // null = 自动加载内置 Std 语料库
+    },
+  }
+);
+const poemCipher = abra.Output();
+
+// 解密稀释密文：直接解密即可，无需传 DilutionConfig
+abra.WenyanInput(poemCipher, "DECRYPT", "my-key");
+const restored = abra.Output();
+```
+
+### 3.2 高级加密 + TOTP + 灵活分段传输（AONT）
+
+`UseHMAC` 校验各段的密文字节，覆盖范围不包含 IV 和模式元数据。AONT 需要集齐所有分段才能还原原文。下例的密钥和 `TOTPBaseKey` 均为演示值。
+
+```js
+const abra = new Abracadabra();
+
+abra.WenyanInput(
+  "需要分段加密的较长文本内容……",
+  "ENCRYPT",
+  "master-key",
+  { RandomIndex: 50, Traditional: false },
+  {
+    Enable: true,
+    UseStrongIV: true,
+    UseHMAC: true,
+    UsePBKDF2: true,
+    UseTOTP: true,
+    TOTPTimeStep: 4, // 0~15: [3,5,10,30min][2,6,12h][1,3,5d][1,3w][1,2,6m][1yr]
+    TOTPBaseKey: "example.com",
+    FlexibleTransfer: {
+      Enable: true,
+      UseAONT: true,            // 开启后需集齐全部切片才可还原
+      MessageID: 100,           // -1 表示随机 0~4095
+      RandomParagraphing: [30, 90], // 字节级切片范围 [10, 380]
+    },
+  }
+);
+
+const segments = abra.Output(); // string[]
+const joined = segments.join("\n");
+
+// 解密时使用相同的 TOTPBaseKey，并确保在同一 TOTP 时间窗口内。
+abra.WenyanInput(joined, "DECRYPT", "master-key", {}, { TOTPBaseKey: "example.com" });
+const messages = abra.Output();
+if (messages.ErrorObj) throw messages.ErrorObj;
+```
+
+### 3.3 加载外部自定义稀释语料库
+
+```js
+// manifest / B / S / C 可为 JSON 字符串或已解析对象；
+// B/S/C 支持分片数组 [firstPartWithMetadata, part2, ...]，至少提供其中一种。
+const corpus = new Abracadabra.DilutionCorpus(manifestJson, essayJsonOrParts, poemJsonOrParts, lyricJsonOrParts);
+
+abra.WenyanInput("示例内容", "ENCRYPT", "my-key", {
+  DilutionConfig: { Enable: true, Corpus: corpus },
+});
+```
+
+### 3.4 熊曰密文解密 & 二进制（`Uint8Array`）加解密
+
+```js
+// 1. 解密与熊论道（2020 后版本）密文，输出恒为 string
+const bearAbra = new Abracadabra();
+bearAbra.BearDecode("呋擊眠魚...");
+const bearPlain = bearAbra.Output();
+
+// 2. 二进制加密为文言字符串，再解密回 Uint8Array
+const enc = new Abracadabra("UINT8", "TEXT");
+enc.WenyanInput(new Uint8Array([1, 2, 3, 4]), "ENCRYPT", "my-key");
+const cipherText = enc.Output();
+
+const dec = new Abracadabra("TEXT", "UINT8");
+dec.WenyanInput(cipherText, "DECRYPT", "my-key");
+const bytes = dec.Output(); // Uint8Array
+```
+
+---
+
+## 4. 关键参数范围速查
+
+| 配置字段 | 合法范围 / 枚举 | 默认值 | 超界行为 |
+| :--- | :--- | :--- | :--- |
+| `WenyanConfig.RandomIndex` | 整数 `0..100` | `50` | 抛错 |
+| `WenyanConfig.RandomParagraphing` | `[min, max]`，`min >= 20, max <= 200, min <= max`（载荷字数） | `[20, 80]` | 抛错 |
+| `DilutionConfig.DilutionTargetRate` | `[0.01, 1]`，最多两位小数 | `0.18` | 抛错 |
+| `DilutionConfig.StyleRandomIndex` | 整数 `0..100` | `50` | 抛错 |
+| `AdvancedEncConfig.TOTPTimeStep` | 整数 `0..15` | `4`（2 小时） | 抛错 |
+| `FlexibleTransferConfig.MessageID` | `-1`（随机）或 `0..4095` | `-1` | 抛错 |
+| `FlexibleTransferConfig.RandomParagraphing` | `[min, max]`，`min >= 10, max <= 380, min <= max`（字节数） | `[20, 80]` | 抛错 |
+
+---
+
+## 5. WebAssembly（WASI CLI）调用速查
+
+WASM 模块由 Javy（QuickJS）编译，推荐通过 `wasmtime` 以 `stdin` JSON / `stdout` JSON 交互：
+
+```bash
+echo '{"method":"WENYAN","mode":"ENCRYPT","inputType":"TEXT","outputType":"TEXT","input":"愿青空的祝福，与我的羽翼同在","key":"ABRACADABRA","WenyanConfig":{"DilutionConfig":{"Enable":true,"FilterMode":"POEM","PoemFilterMode":"FIVE"}}}' | wasmtime abracadabra-cn.wasm
+```
+
+- `outputType: "UINT8"` 时，`stdout` 的 JSON 值为 Base64 字符串或 Base64 字符串数组。CLI 也可能将错误写为 JSON 字符串，注意处理 `ERROR` 或 `INCORRECT JSON`。
+- WASM 仅支持内置 Std 稀释语料库（`DilutionConfig.Corpus` 须省略或为 `null`）。
+- **安全提示**：QuickJS 环境缺乏 CSPRNG，WASM 模式随机数会回退至梅森旋转算法（Mersenne Twister），**不建议在 WASM 模式下加密高安全强度需求的数据**。
+
+---
+
+## 6. Python 单文件解密
+
+将 [abracadabra_decrypt.py](./abracadabra_decrypt.py)（仓库路径 `python/abracadabra_decrypt.py`）放入 Python 3.8+ 沙盒的运行目录即可离线导入。单文件已完整实现解密，无需安装依赖或自行重写。详细说明见文件开头。
+
+- 明确是熊曰时无需密码，将示例最后一行换成 `result = decrypt_bear(ciphertext)`。
+- 魔曰或类型未知时，若未说明密码，先问用户“使用的是默认密码还是自定义密码？”，等确认后再解密。确认默认密码后设 `password = "ABRACADABRA"`。自定义密码缺少时先询问，已提供时原样使用，保留大小写和空格。
+- 只提取密文本身，去掉说明和代码围栏。TXT 用 `utf-8-sig` 读取，分段先拼成一个字符串。
+
+```python
+from abracadabra_decrypt import decrypt_auto, decrypt_bear
+
+ciphertext = "".join(ciphertext.split()).lstrip(chr(0xFEFF))
+result = decrypt_auto(ciphertext, key=password)
+```
+
+魔曰的文言、稀释、高级加密和传统模式均可自动识别。二进制原文用 `output_type="BYTES"`，自定义 TOTP 参数用 `totp_base_key` 和 `totp_epoch`（Unix 毫秒）。
+
+分段解密返回按消息 ID 重组的列表。先确认分段齐全，缺段时开启 AONT 可能得到乱码，关闭时可能只得到部分明文。若校验失败或出现乱码，核对密文、密码、原文类型和适用的 TOTP 时间窗口，勿猜测明文。
+
+```bash
+# 也支持直接命令行调用（含管道输入）
+python abracadabra_decrypt.py --key "ABRACADABRA" "密文内容"
+python abracadabra_decrypt.py --mode auto --key "my-key" -f cipher.txt
+```
+
+---
+
+<!-- Source: docs/document/quick-start.md | /document/quick-start.html -->
+
+# 快速开始
+
+**Abracadabra 魔曰** 是开源，安全，高效的文本加密工具。将数据加密为汉字构成的文言文，完全开源，易于部署，易于使用。
+
+相较于传统的加密方法(佛曰/熊曰/兽音等)，魔曰有很多优势：
+
+- **仿真，使用文言语法句式**。
+- 灵活，支持分段传输。
+- 开源，所有源代码公开可查。
+- 安全，标配 AES，可选高级加密套件。
+- 可靠，代码经过严格单元测试。
+- 便捷，易于本地部署和使用。
+
+<h3>百闻不如一见，现在就试试看吧！</h3>
+
+> **[TIP] 提示**
+
+原创逆向研究，特别支持解密熊曰(与熊论道)密文。
+
+详情请见 [**使用提示**](/document/demo-usage.html#熊曰解密-与熊论道) 和 [**Issue #123**](https://github.com/SheepChef/Abracadabra/issues/123)
+
+有关本项目中内置的熊曰解密函数，请见 [**JavaScript 部署**](/document/js-deploy.html#beardecode-熊曰解密函数) 。
+
+## 直接使用
+
+### Demo
+
+本项目有自动托管在 Cloudflare Pages 的静态 Demo 可供直接使用。
+
+此页面加载完成后可完全脱机运行，你也可以选择安装 PWA 来更优雅地使用它。
+
+Demo 会适配魔曰的所有可调参数，你可以在此体验到魔曰的完整功能。
+
+<div style="width:170px">
+
+[<img src="https://img.shields.io/badge/立刻使用-ffd91c?logo=cloudflarepages&style=for-the-badge&logoColor=000000" width="170"/>](https://abra.js.org/)
+
+</div>
+
+### 浏览器插件
+
+浏览器插件的代码完全复用静态页面代码。
+
+此插件不申请任何浏览器权限(包括联网权限)，没有任何多余功能。
+
+已上架 **Chrome WebStore**, **Edge 加载项** 和 **Firefox 扩展**。
+
+如果不方便访问 Chrome 插件商店，也可以访问 Edge 插件商店，和 Firefox 扩展商店。
+
+<div style="display: grid;
+    justify-items: center;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    grid-auto-flow: row;
+    grid-gap: 10px;">
+<div style="width:171px">
+
+[<img src="https://img.shields.io/badge/Chrome 商店-8a54ff?logo=chromewebstore&style=for-the-badge&logoColor=ffffff" width="171" />](https://chrome.google.com/webstore/detail/jgmlgdoefnmlealmfmhjhnoiejaifpko)
+
+</div>
+
+<div style="width:170px">
+
+[<img src="https://img.shields.io/badge/MSEdge 商店-8a54ff?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMyAyMyI+CiAgICA8cGF0aCBmaWxsPSIjZjNmM2YzIiBkPSJNMCAwaDIzdjIzSDB6Ii8+CiAgICA8cGF0aCBmaWxsPSIjZjM1MzI1IiBkPSJNMSAxaDEwdjEwSDF6Ii8+CiAgICA8cGF0aCBmaWxsPSIjODFiYzA2IiBkPSJNMTIgMWgxMHYxMEgxMnoiLz4KICAgIDxwYXRoIGZpbGw9IiMwNWE2ZjAiIGQ9Ik0xIDEyaDEwdjEwSDF6Ii8+CiAgICA8cGF0aCBmaWxsPSIjZmZiYTA4IiBkPSJNMTIgMTJoMTB2MTBIMTJ6Ii8+Cjwvc3ZnPg==&style=for-the-badge&logoColor=ffffff" width="170" />](https://microsoftedge.microsoft.com/addons/detail/abracadabra-%E9%AD%94%E6%9B%B0/kfkmhdcahjblddpkkmnjeppmfmfoihkb)
+
+</div>
+
+<div style="width:174px">
+
+[<img src="https://img.shields.io/badge/Firefox 商店-8a54ff?logo=firefoxbrowser&style=for-the-badge&logoColor=ffffff" width="174" />](https://addons.mozilla.org/zh-CN/firefox/addon/abracadabra-%E9%AD%94%E6%9B%B0/)
+
+</div>
+</div>
+
+> **[WARNING] 提示**
+
+Edge 插件商店的上架审核速度十分缓慢，因此更新速度也更慢。不推荐从 Edge 商店下载本插件。
+
+### Android 客户端
+
+本项目的 Android 客户端完全在 WebView 中静态运行。
+
+APK 使用 Cordova 构建，**完全离线运行，不申请联网权限，没有自动更新等配套功能**。
+
+功能和界面均和前端静态网页没有差异。
+
+APK 文件可以 [**在 Release 中下载**](https://github.com/SheepChef/Abracadabra/releases/latest)
+
+## 简单部署
+
+### 部署核心库
+
+使用 npm 下载 Abracadabra 库。
+
+你也可以前往[Release 页面](https://github.com/SheepChef/Abracadabra/releases/latest)直接下载 JS 文件。
+
+```sh
+$ npm install abracadabra-cn
+```
+
+然后，在项目中引入库文件
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+```
+
+---
+
+你也可以直接在任意网页上直接引用本项目。
+
+在 Release 处下载 `.umd.cjs` 文件，放到自定义位置，然后在网页 `<head>` 标签添加引用：
+
+```html
+<script src="<path>/abracadabra-cn.umd.cjs"></script>
+```
+
+在网页的其他地方调用脚本接口，可以这么写：
+
+```html
+<script>
+  let Abra = new window["abracadabra-cn"].Abracadabra(InputMode, OutputMode);
+</script>
+```
+
+### 部署完整前端
+
+前往[Release 页面](https://github.com/SheepChef/Abracadabra/releases/latest)下载 `fastdeploy_X.X.zip`
+
+然后，将它解压到你网站的任意位置，也可以直接上传到静态容器中。
+
+配置路由，即可得到一个与[项目 Demo](https://abra.js.org/)一模一样的页面。
+
+若要自行编译或修改前端代码，请前往前端源代码仓库。
+
+<div style="width:103px">
+
+[<img src="https://img.shields.io/badge/前端源码-9a10b5?style=for-the-badge" width="103" />](https://github.com/SheepChef/Abracadabra_demo)
+
+</div>
+
+## 下一步
+
+- 了解魔曰的用户指南，最佳使用实践，请继续阅读[使用指引](/document/demo-usage.html)。
+
+- 查阅魔曰的详细编译部署指南和接口文档，请参考[部署和编译](/document/js-deploy.html)。
+
+- 了解魔曰的详细技术细节，请查阅[技术细节](/document/wenyan.html)
+
+---
+
+<!-- Source: docs/document/js-deploy.md | /document/js-deploy.html -->
+
+# JavaScript 部署
+
+使用 npm 下载 Abracadabra 库。
+
+```sh
+npm install abracadabra-cn
+```
+
+然后，在项目中引入库文件
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+```
+
+如果你想在网页中全量引入本库，可以导入 `abracadabra-cn.umd.cjs`  
+在网页上直接引用，请看 [**网页引用**](#网页引用) 一节。
+
+## Abracadabra 实例
+
+`Abracadabra` 是加解密操作的主类，文言文生成、高级加密和稀释分别使用各自的配置类型。
+
+使用前，你需要实例化该类型，实例化时需要两个参数来指定输入输出的方式，如果不附带参数，则自动使用默认值 `TEXT`。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let Abra = new Abracadabra(); //不附带参数，
+
+/*
+Abracadabra.TEXT = "TEXT"
+Abracadabra.UINT8 = "UINT8"
+*/
+let AbraWithMode = new Abracadabra("TEXT", "UINT8");
+//参数必须是上述二者中的一个，传入其他值会导致错误。
+```
+
+`TEXT` 表明将来的输入/输出为 `String`，`UINT8` 表明将来的输入/输出为 `Uint8Array`，你可以灵活使用两种不同的类型。
+
+> **[WARNING] 接口兼容性须知**
+旧的接口 `Input_Next()` 和 `Input()` 目前仍然可以使用，但未来的版本更新中会移除它们。
+
+> **[TIP] 文件加/解密**
+使用`Uint8Array`作为输入/输出方式，魔曰可以加解密任意二进制(图片/视频/任何文件)，但是不推荐这么做。
+
+## 加解密方法
+
+### WenyanInput() 文言仿真
+
+`WenyanInput()` 函数用来对数据执行文言文仿真加解密。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let Abra = new Abracadabra(); //不附带参数，
+
+/**
+ * 魔曰 文言文加密模式
+ *
+ * @param {string | Uint8Array} input 输入的数据，根据此前指定的输入类型，可能是字符串或字节数组
+ * @param {string} mode 指定模式，可以是 ENCRYPT DECRYPT 中的一种;
+ * @param {string} key 指定密钥，默认是 ABRACADABRA;
+ * @param {WenyanConfig} WenyanConfigObj 文言文的生成配置;
+ * @param {AdvancedEncConfig} AdvancedEncObj 指定安全加密特性;
+ * @param {any} callback 回调函数，获取执行过程中特定位置的结果
+ * @return {number} 成功则返回 0(失败不会返回，会抛出异常)
+ */
+Abra.WenyanInput(input, mode, key, {...}, {...}, callback);
+```
+
+第一个参数 `input` 接受两种类型的输入，分别是 `String` 和 `Uint8Array`，这是此前在实例化的时候指定的输入类型。
+
+如果你指定了 `UINT8` 却传入 `String`，将抛出错误，反之亦然。
+
+第二个参数 `mode` 接受上文中特定字符串的输入，任何其他输入都将被忽略，不会输出任何结果。
+
+第三个参数 `key` 接受字符串类型的密钥输入，如果不提供，则默认使用内置密钥 `ABRACADABRA`。
+
+如果指定了错误的密码，那么在解码/解密数据校验过程中会抛出错误。
+
+第六个参数 `callback` 接受一个回调函数，缺省时为 `null`。程序会在执行中关键位置多次调用此函数，以便调试，无调试需求可忽略此项。
+
+第四、第五个参数的类型定义和字段用途，分别见 [配置类型](#配置类型) 一节。
+
+---
+
+### WenyanInput() 调用示例
+
+```javascript
+//正确调用方式：
+
+import { Abracadabra } from "abracadabra-cn";
+let Abra = new Abracadabra(); //不附带参数，
+const TestTemp = "示例内容";
+
+Abra.WenyanInput(
+  TestTemp,
+  "ENCRYPT",
+  "ABRACADABRA",
+  {
+    RandomIndex: 25,
+    PianwenMode: true,
+  },
+  {
+    Enable: true,
+    UseStrongIV: true,
+    UseHMAC: true,
+    UsePBKDF2: true,
+    UseTOTP: true,
+    FlexibleTransfer: {
+      Enable: true,
+      UseAONT: true,
+      MessageID: 100,
+      RandomParagraphing: [30, 90],
+    },
+  }
+); // 启用高级加密及灵活分段传输，缺省项自动使用默认值
+
+const CipherText = Abra.Output().join(""); //灵活分段加密返回密文段数组
+Abra.WenyanInput(CipherText, "DECRYPT", "ABRACADABRA"); //解密一般不需要传入配置
+
+//若加密时自定义了 TOTPBaseKey/TOTPEpoch，解密时也需传入相应参数。
+```
+
+在无错误的情况下， `WenyanInput()` 函数的返回值通常是 `0`。
+
+---
+
+### OldInput() 传统加密
+
+> **[WARNING] 已终止支持**
+
+传统加密已终止支持，相关代码不会被移除，但也不会接受进一步更新。
+
+传统加密模式下，不可启用高级加密功能。
+
+`OldInput()` 用传统模式加密密文。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let Abra = new Abracadabra(); //不附带参数，
+
+/*
+MODES:
+
+Abracadabra.ENCRYPT = "ENCRYPT";
+强制加密
+
+Abracadabra.DECRYPT = "DECRYPT";
+强制解密
+
+Abracadabra.AUTO = "AUTO";
+自动(遵循自动逻辑)
+
+*/
+Abra.OldInput(input, mode, key, q);
+```
+
+第一个参数 `input` 接受两种类型的输入，分别是 `String` 和 `Uint8Array`，这是此前在实例化的时候指定的输入类型。
+
+如果你指定了 `UINT8` 却传入 `String`，将抛出错误，反之亦然。
+
+第二个参数 `mode` 接受上文中特定字符串的输入，任何其他输入都将被视为 `AUTO` 并被忽略。
+
+第三个参数 `key` 接受字符串类型的密钥输入，如果不提供，则默认使用内置密钥 `ABRACADABRA`。
+
+如果指定了错误的密码，那么在解码/解密数据校验过程中会抛出错误。
+
+第四个参数 `q` 接受布尔值的输入，如果传入 `true`，则加密结果中将不含标志位，但解密时需要强制解密。
+
+在无错误的情况下， `OldInput()` 函数的返回值通常是 `0`。
+
+---
+
+### BearDecode() 熊曰解密
+
+`BearDecode()` 允许用户解密熊曰密文。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let Abra = new Abracadabra(); //不附带参数。
+
+//只允许输入字符串(UTF-8)
+Abra.BearDecode(
+  "呋擊眠魚堅笨唬咬呱洞物沒呦山誒註歡動笨意非覺呆誘嘿吖盜噗嗥溫沒洞魚啽和現現很哞呦蜜呱和出偶人嗷誒訴偶冬果果很森喜嗅噤很覺家森類雜拙呆意雜常吃"
+);
+
+let Result = Abra.Output(); //获取输出，输出只会是字符串
+```
+
+---
+
+### Output() 输出
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let Abra = new Abracadabra(); //不附带参数，
+
+Abra.OldInput(input, mode, key, q);
+
+let Result = Abra.Output(); //获取输出
+```
+
+在调用 `Output()` 之前，你需要至少调用过一次 `WenyanInput()` 或者 `OldInput()`，否则将会抛出错误。
+
+调用 `Output()` 将获得此前输入的处理结果：
+
+- **普通加/解密模式**：其返回类型为单条 `String` 或 `Uint8Array`，取决于实例初始化时指定的输出类型。
+- **开启灵活分段传输时**：
+  - **加密时**：`Output()` 会返回一个密文段数组(`String[]` 或 `Uint8Array[]`)，数组中的每个元素对应一个被切片并独立加密后的密文段落。
+  - **解密时**：`Output()` 会返回一个已解码的消息数组(`String[]` 或 `Uint8Array[]`)。需要注意的是，数组的每个元素代表一封**完整重组后**的独立消息(按 `MessageID` 归类并按序号排序还原后的完整明文)，而非密文中的单个切片段落。只有当输入的密文中混合了属于不同 `MessageID` 的切片时，数组中才会包含多个解密结果。
+
+---
+
+### CallbackObj 调试回调
+
+`WenyanInput()` 的第六个参数接受一个回调函数，每次调用时传入一个 `CallbackObj` 对象。
+
+```javascript
+export interface CallbackObj {
+  /** 回调数据的标签 */
+  Type?: string;
+  /** 回调数据的值 */
+  Value?: any;
+}
+
+type Callback = (Data: CallbackObj) => any;
+```
+
+`Type` 是字符串，用于区分执行阶段，默认为 `"NORMAL"`。
+
+`Value` 是该阶段的数据，默认为 `null`。
+
+`ENC_BASE64` 表示映射前的 Base64 数据，`ENC_SENTENCES` 表示选句结果。
+
+`ENC_MAPTEMP` 表示映射过程中的文本，`DEC_PAYLOAD` 和 `DEC_BASE64` 分别表示解密时提取的载荷与还原的 Base64 数据。
+
+回调可能在执行中多次触发，最终结果仍通过 `Output()` 获取。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let Abra = new Abracadabra();
+
+Abra.WenyanInput("示例内容", "ENCRYPT", "ABRACADABRA", {}, {}, (Data) => {
+  console.log(Data.Type, Data.Value);
+});
+
+let Result = Abra.Output(); //获取输出
+
+//需要自行创建回调数据对象时，可以调用此构造函数。
+let CallbackData = new Abracadabra.CallbackObj("NORMAL", null);
+```
+
+## 配置类型
+
+配置类型的构造函数挂载在 `Abracadabra` 类型本身，通过 `new Abracadabra.WenyanConfig()` 等方式调用，它们不属于实例化后的主对象。
+
+文言文生成、密文稀释、高级加密和灵活传输均接受普通配置对象(可自行组装)，缺省项自动使用默认值，稀释配置会执行全参数校验。
+
+稀释语料库 `DilutionCorpus` 必须通过 `new Abracadabra.DilutionCorpus()` 初始化。
+
+### WenyanConfig 文言文生成配置
+
+`WenyanInput()` 的第四个参数接受一个`WenyanConfig`配置对象的输入，仅在加密的时候需要：
+
+```javascript
+export interface WenyanConfig {
+  /** 指定是否为密文添加标点符号，默认 true/添加; */
+  PunctuationMark?: boolean;
+  /** 密文算法的随机程度，越大随机性越强，默认 50，最大100，超过100将会出错; */
+  RandomIndex?: number;
+  /** 控制文言文密文的稀释配置; */
+  DilutionConfig?: DilutionConfig;
+  /** 指定超长密文所使用的分段函数每段载荷上下限。传入 min 和 max，默认 20/80。min 小于 20, max 大于 200, 或者 max < min 将会出错; */
+  RandomParagraphing?: [number, number];
+  /** 指定是否优先生成骈文密文，默认 false; */
+  PianwenMode?: boolean;
+  /** 指定是否优先生成逻辑密文，默认 false; */
+  LogicMode?: boolean;
+  /** 指定输出文本是否为繁体中文，默认 false; */
+  Traditional?: boolean;
+}
+```
+
+`PunctuationMark` 是布尔值，默认为 `true`。如果传入 `false`，则加密结果中将不含标点符号，解密时可以忽略这个参数。
+
+`RandomIndex` 是整数值，默认为`50`，最小值`0`，最大值`100`，超过 100 的输入将会报错。输入值越大，载荷量选择算法的随机性越大；输入值为 0 时，句式选择步骤将只选择载荷字较多的那个。解密时可以忽略这个参数。
+
+> **[TIP] 提示**
+
+`RandomIndex` 在密文稀释功能启用时，将负责控制不同的功能。
+
+具体请见 [**密文稀释**](/document/dilution.html)。
+
+`RandomParagraphing` 是一个数组。指定文言文分段长度上下限(载荷字个数) `[min, max]`，默认 `[20, 80]` 。min 小于 20, max 大于 200, 或者 max < min 将会出错;
+
+`PianwenMode` 是布尔值，不指定则默认为 `false`。如果传入 `true`，则加密结果会优先使用骈文句式，呈现四字到五字一组的对仗格律，这有助于减少密文的总体长度。解密时可以忽略这个参数。
+
+`LogicMode` 是布尔值，默认为 `false`。如果传入 `true`，则加密结果会优先使用逻辑句式，呈现强论述类逻辑风格。解密时可以忽略这个参数。
+
+`Traditional` 是布尔值，默认为 `false`。如果传入 `true`，则加密结果会自动转换为繁体中文(香港)。解密时可以忽略这个参数。
+
+`PianwenMode` 和 `LogicMode` 不能同时指定为 `true`，否则会抛出错误。
+
+`DilutionConfig` 接受一个稀释配置，用来控制目标载荷率、文体和采样方式，默认不开启。
+
+启用后使用稀释语料库选句，`PianwenMode` 和 `LogicMode` 不参与稀释选句。
+
+具体参数见下方 [DilutionConfig 稀释配置](#dilutionconfig-稀释配置)。
+
+也可以使用 `Abracadabra.WenyanConfig` 构造函数创建配置对象。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let WenyanConfigObj = new Abracadabra.WenyanConfig(
+  true,
+  50,
+  new Abracadabra.DilutionConfig(),
+  [20, 80],
+  false,
+  false,
+  false
+);
+```
+
+---
+
+### DilutionConfig 稀释配置
+
+`WenyanConfig.DilutionConfig` 用于控制密文稀释，仅在文言文加密时使用。
+
+```javascript
+export interface DilutionConfig {
+  /** 指定是否启用密文稀释功能，默认 false/不开启 */
+  Enable?: boolean;
+  /** 指定用户期望的目标密文载荷率，应当是 [0.01,1] 之间的两位精度的浮点数。目标载荷率不代表实际密文的精确载荷率，将允许有必要误差。默认为 0.18*/
+  DilutionTargetRate?: number;
+  /** 文体过滤配置。
+   *
+   * ESSAY 为仅使用一般古文，POEM 为仅使用古诗，LYRIC 为仅使用宋词。
+   *
+   * ALL 不特别过滤，随机使用全部文体，默认 ALL */
+  FilterMode?: "ALL" | "ESSAY" | "POEM" | "LYRIC";
+  /** 古诗过滤配置，若不启用古诗则此配置无效。
+   *
+   * FOUR/FIVE/SEVEN 分别过滤出四言/五言/七言。
+   *
+   * ALL 不特别过滤，随机使用全部诗词。 */
+  PoemFilterMode?: "ALL" | "FOUR" | "FIVE" | "SEVEN";
+  /** 采样模式，SMART 为自适应算法采样。RANDOM 为简单随机采样。默认为 SMART */
+  SampleMode?: "SMART" | "RANDOM";
+  /** 段内载荷分配的模式， UNIFORM 为均匀。CONCENTRATE 为集中。默认为 UNIFORM */
+  PayloadDistribution?: "UNIFORM" | "CONCENTRATE";
+  /** 传入一个稀释语料库对象，用于稀释，若不传，则使用内置库 */
+  Corpus?: DilutionCorpus | null;
+  /** 古诗词每条模板后自动单换行，默认 true。段落仍使用双换行 */
+  PoemAutoLineBreak?: boolean;
+  /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 50。*/
+  StyleRandomIndex?: number;
+}
+```
+
+`Enable` 是布尔值，默认为 `false`。如果传入 `true`，则启用密文稀释，解密时可以忽略这个参数。
+
+`DilutionTargetRate` 是数值，默认为 `0.18`。生成时取值范围为 `[0.01,1]`，最多保留两位小数。目标载荷率不代表实际密文的精确载荷率，实际结果允许存在必要误差。
+
+`FilterMode` 是字符串，默认为 `ALL`。`ESSAY` 仅使用一般古文，`POEM` 仅使用古诗，`LYRIC` 仅使用词，`ALL` 使用所有可用文体。
+
+`PoemFilterMode` 是字符串，默认为 `ALL`。`FOUR`、`FIVE`、`SEVEN` 分别过滤出四言、五言、七言，`ALL` 不特别过滤。此参数仅对古诗生效。
+
+`SampleMode` 是字符串，默认为 `SMART`，使用自适应采样。如果传入 `"RANDOM"`，则每轮采样都会重新随机定位，仍然检查载荷和长度预算。
+
+`PayloadDistribution` 是字符串，默认为 `UNIFORM`，使段内载荷尽可能均匀分布。如果传入 `CONCENTRATE`，则偏向将载荷集中在段内的某一区域。
+
+`Corpus` 接受一个 `DilutionCorpus` 对象，默认为 `null`。启用稀释且未提供语料库时，自动加载内置 Std 语料库。
+
+`PoemAutoLineBreak` 是布尔值，默认为 `false`。如果传入 `true`，则在古诗模板后自动添加换行，段落仍使用双换行。
+
+`StyleRandomIndex` 是整数值，默认为 `50`，取值范围为 `0~100`。数值越低，文体选择越依赖目标载荷率和语料库的载荷率分布。
+
+> **[WARNING] 调用须知**
+
+`DilutionConfig` 既可以使用 `new Abracadabra.DilutionConfig()` 实例化，也可以直接传入 `{ Enable: true }` 等普通配置对象，缺省项会自动补全默认值，任意非法参数会抛出错误。
+
+但 `Corpus` 若传入非 `null` 值，**必须**是由 `new Abracadabra.DilutionCorpus()` 初始化的语料库对象，不能传入普通对象。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let Abra = new Abracadabra();
+
+/**
+ * 魔曰 文言文稀释配置
+ *
+ * @param {boolean} Enable 指定是否启用密文稀释，默认 false
+ * @param {number} DilutionTargetRate 指定目标载荷率，默认 0.1
+ * @param {string} FilterMode 指定文体，默认 ALL
+ * @param {string} PoemFilterMode 指定古诗字数，默认 ALL
+ * @param {string} SampleMode 指定采样模式，默认 SMART
+ * @param {string} PayloadDistribution 指定段内载荷分布，默认 UNIFORM
+ * @param {DilutionCorpus | null} Corpus 指定语料库，默认 null
+ * @param {boolean} PoemAutoLineBreak 指定是否为古诗自动换行，默认 true
+ * @param {number} StyleRandomIndex 指定文体选择随机性，默认 50
+ */
+let DilutionConfigObj = new Abracadabra.DilutionConfig(
+  true,
+  0.1,
+  "POEM",
+  "FIVE",
+  "SMART",
+  "UNIFORM",
+  null,
+  true,
+  50
+);
+
+Abra.WenyanInput("示例内容", "ENCRYPT", "ABRACADABRA", {
+  DilutionConfig: DilutionConfigObj,
+});
+
+let Result = Abra.Output(); //获取输出
+```
+
+功能机制及调用示例见 [密文稀释](/document/dilution.html)。
+
+---
+
+### AdvancedEncConfig 高级加密配置
+
+`WenyanInput()` 的第五个参数接受一个`AdvancedEncConfig`配置对象的输入：
+
+```javascript
+export interface AdvancedEncConfig {
+  /** 指定是否打开高级加密功能，默认 false/不开启; */
+  Enable?: boolean;
+  /** 指定是否使用完整16字节IV，默认 true/开启*/
+  UseStrongIV?: boolean;
+  /** 指定是否使用HMAC对消息签名，默认 false/不开启; */
+  UseHMAC?: boolean;
+  /** 指定是否对密钥加盐并使用密钥衍生函数 false/不开启;*/
+  UsePBKDF2?: boolean;
+  /** 指定是否使用TOTP作为密钥衍生的盐值，默认 false/不开启，若不使用密钥衍生函数，则不生效;*/
+  UseTOTP?: boolean;
+  /** 指定TOTP时间窗口，取值范围 0~15
+   *  对应 [3 5 10 30 min] [2 6 12 h] [1 3 5 d] [1 3 Week] [1 2 6 Month] [1 yr], 默认4;
+   **/
+  TOTPTimeStep?: number;
+  /** 指定用于TOTP加密的Unix时间戳记，以毫秒为单位(JS标准)，默认为系统时间；*/
+  TOTPEpoch?: number;
+  /**
+   * 指定用于TOTP加密的预共享密钥，默认为加密主密钥，推荐使用足够随机且仅通信双方知晓的密钥;
+   * 注意，TOTP的安全性主要依赖于此BaseKey
+   **/
+  TOTPBaseKey?: string;
+  /** 指定灵活传输配置，若此项不是一个Object则默认不启用 */
+  FlexibleTransfer?: FlexibleTransferConfig;
+}
+```
+
+> **[TIP] 提示**
+
+注意高级加密参数在解密时无需传递，除非需要指定 TOTP BaseKey 和 TOTP Epoch。
+
+`Enable` 是布尔值，默认为 `false`。如果传入 `true`，则将启用高级加密，解密时可以忽略这个参数。
+
+`UseStrongIV` 是布尔值，默认为 `true`，如果传入 `true`，则高级加密时将使用完整 16 字节 IV。解密时可以忽略这个参数。
+
+`UseHMAC` 是布尔值，默认为 `false`。如果传入 `true`，则高级加密时将使用 HMAC 对消息签名。解密时可以忽略这个参数。
+
+`UsePBKDF2` 是布尔值，默认为 `false`。如果传入 `true`，则高级加密时将对密钥加盐并使用密钥衍生函数。解密时可以忽略这个参数。
+
+`UseTOTP` 是布尔值，默认为 `false`。如果传入 `true`，则高级加密时将使用 TOTP 作为密钥衍生的盐值，若 `UsePBKDF2` 传入 `false`，则不生效。解密时可以忽略这个参数。
+
+`TOTPTimeStep` 是整数值，默认为`4`，最小值`0`，最大值`15`，超过范围的输入将会报错。用于指定 TOTP 每步时长，每个值代表的时间见上方注释。解密时可以忽略这个参数。
+
+`TOTPEpoch` 是整数值，默认为系统当前 Unix 时间戳，用于指定 TOTP 加密的 Unix 时间戳记，以毫秒为单位(JS 标准)。解密时可以携带这个参数，以指定用于解密的时间戳。
+
+`TOTPBaseKey` 是字符串，默认为加密主密钥，用于指定 TOTP 加密的预共享密钥。解密时可以携带这个参数，以指定用于解密的 TOTP Basekey。
+
+`FlexibleTransfer` 接受一个 `FlexibleTransferConfig` 类型的配置对象。
+
+其启用与否由自身的 `Enable` 单独控制，不受高级加密 `Enable` 的影响。
+
+也可以使用 `Abracadabra.AdvancedEncConfig` 构造函数创建配置对象。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let AdvancedEncObj = new Abracadabra.AdvancedEncConfig();
+```
+
+---
+
+### FlexibleTransferConfig 灵活传输配置
+
+```javascript
+export interface FlexibleTransferConfig {
+  /** 指定是否启用灵活传输功能，默认 false/不开启 */
+  Enable?: boolean;
+  /** 指定是否启用全有或全无转换(AONT)，默认 true/开启，开启后必须获得所有密文才可以解密完整内容 */
+  UseAONT?: boolean;
+  /** 指定临时消息ID，有助于防止混淆不同发送方的消息，默认-1为随机选择(0~4095) */
+  MessageID?: number;
+  /**
+   * 指定分段加密每段字节数量上下限。传入 [min, max]，默认 [20, 80]。
+   * min 小于 10, max 大于 380, 或者 max < min 将会出错;
+   */
+  RandomParagraphing?: [number, number];
+}
+```
+
+`FlexibleTransfer` 接受一个 `FlexibleTransferConfig` 类型的配置对象：
+
+- **Enable**：是否启用灵活分段传输。
+- **UseAONT**：是否启用 AONT 转换(开启后安全性提高，但解密必须集齐所有分段)。
+- **MessageID**：用于归类和区分多条混合传输消息的消息标识码(-1 表示随机选择 0-4095)。
+- **RandomParagraphing**：分段字节范围 `[min, max]`，默认 `[20, 80]` 字节。
+
+此处的 `RandomParagraphing` 按字节分段，与 `WenyanConfig.RandomParagraphing` 的载荷字分段互不干涉。实现机制和限制见 [灵活分段传输](/document/flexible.html)。
+
+也可以使用 `Abracadabra.FlexibleTransferConfig` 构造函数创建配置对象。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let FlexibleTransferObj = new Abracadabra.FlexibleTransferConfig();
+```
+
+## 稀释语料库类型
+
+### DilutionCorpus 规则库容器
+
+`DilutionCorpus` 将 Manifest 与句式 JSON 同步初始化为可供稀释选句使用的语料库。
+
+使用 `new Abracadabra.DilutionCorpus()` 创建语料库对象，不传入参数时自动加载内置 Std 语料库。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+let Corpus = new Abracadabra.DilutionCorpus(); //使用内置语料库
+
+/**
+ * Dilution Corpus 规则库容器
+ *
+ * @param {DilutionCorpusSourceManifestObj | string | null} Manifest 发行 Manifest JSON 对象或 JSON 字符串
+ * @param {DilutionCorpusJSONInput | null} B 一般古文 JSON 或顺序分片，默认 null
+ * @param {DilutionCorpusJSONInput | null} S 古诗 JSON 或顺序分片，默认 null
+ * @param {DilutionCorpusJSONInput | null} C 词 JSON 或顺序分片，默认 null
+ */
+let CustomCorpus = new Abracadabra.DilutionCorpus(Manifest, B, S, C);
+//Manifest、B、S、C 为调用方已读取的语料库数据。
+```
+
+第一个参数 `Manifest` 接受 JSON 字符串或已解析对象，用于提供语料库分级和统计信息。
+
+第二个参数 `B` 接受一般古文句式 JSON，第三个参数 `S` 接受古诗句式 JSON，第四个参数 `C` 接受词句式 JSON。
+
+B、S、C 可以是单份 JSON，也可以是按原顺序排列的分片数组。每份 JSON 可以是字符串或已解析对象。
+
+第一片必须含 `Metadata` 和 `Sentences`，后续分片只需要 `Sentences`。
+
+`Tier` 和 `SentenceType` 必须与对应语料一致。第一片的 `SentenceCount` 必须等于该文体所有分片的句式总数。
+
+初始化保留原始句式顺序。语料库对象原型链不继承 `Object.prototype`，且必须通过 `new Abracadabra.DilutionCorpus()` 初始化。
+
+> **[TIP] 提示**
+
+使用自定义语料库时，需要提供有效的 Manifest，并至少提供 B、S、C 中的一种。
+
+如果未提供有效的 Manifest，或 B、S、C 均为空，则自动加载内置 Std 语料库。
+
+---
+
+### 语料库类型定义
+
+`DilutionCorpus` 描述初始化后的语料库对象，`Tier` 为语料库分级，`B`、`S`、`C` 分别为三种文体的数据。
+
+`DilutionCorpusObj` 包含句式数组与元数据，未提供的文体在语料库对象中设为 `null`。
+
+`DilutionCorpusMetadataObj` 保存分级、文体、句式总数和运行时统计。
+
+`DilutionCorpusManifestObj` 仅保留必要统计，缺失的统计字段为 `null`。
+
+`DilutionCorpusSourceManifestObj` 和 `DilutionCorpusSourceMetadataObj` 分别描述发行 Manifest 与原始句式元数据。
+
+`DilutionCorpusJSONFirstObj` 和 `DilutionCorpusJSONPartObj` 分别描述第一片与后续分片，`DilutionCorpusJSONInput` 描述单文件或分片输入。
+
+```javascript
+/** Dilution Corpus 的尺寸分级。 */
+export type DilutionCorpusTier =
+  | "Nano"
+  | "Micro"
+  | "Mini"
+  | "Std"
+  | "Plus"
+  | "Pro"
+  | "Supra"
+  | "Mega"
+  | "Ultra";
+
+/** B 为一般古文，S 为古诗，C 为词 */
+export type DilutionCorpusSentenceType = "B" | "S" | "C";
+
+/** 两端均包含。Manifest 未提供该统计时为 null。 */
+export type DilutionCorpusRange = [number, number] | null;
+
+/** 已初始化的单一 B/S Corpus。 */
+export interface DilutionCorpusObj {
+  Metadata: DilutionCorpusMetadataObj;
+  /** 保持输入 JSON 中的句式顺序。 */
+  Sentences: string[];
+}
+
+/** 已初始化的 Corpus 元数据。 */
+export interface DilutionCorpusMetadataObj {
+  /** 规则库尺寸。 */
+  Tier: DilutionCorpusTier;
+  /** B 为一般古文，S 为古诗，C 为词 */
+  SentenceType: DilutionCorpusSentenceType;
+  /** 当前 B/S/C Corpus 的句式总数。 */
+  SentenceCount: number;
+  /** 运行时使用的精简统计对象，不是原始 JSON 中的 Manifest 文件名。 */
+  Manifest: DilutionCorpusManifestObj;
+}
+
+/** 当前 B/S/C 的必要统计。Manifest 未提供的字段为 null。 */
+export interface DilutionCorpusManifestObj {
+  /** 非零载荷率的众数（精确到两位小数）。 */
+  TargetBaseRate: number | null;
+  /** 全部模板的载荷率边界。 */
+  PayloadRateHardLimit: DilutionCorpusRange;
+  /** 非零载荷率边界。 */
+  NonZeroPayloadRateHardLimit: DilutionCorpusRange;
+  /** 单句有效长度边界。 */
+  SentenceLengthHardLimit: DilutionCorpusRange;
+  /** 单句载荷数量边界。 */
+  PayloadCountHardLimit: DilutionCorpusRange;
+}
+
+/** 发行 Manifest JSON。其他非必要字段允许存在，但不会进入运行时对象。 */
+export interface DilutionCorpusSourceManifestObj {
+  Tier: DilutionCorpusTier;
+  Statistics?: Partial<
+    Record<DilutionCorpusSentenceType, Partial<DilutionCorpusManifestObj>>
+  >;
+}
+
+/** 原始 B/S/C JSON 第一片的 Metadata。 */
+export interface DilutionCorpusSourceMetadataObj {
+  Tier: DilutionCorpusTier;
+  SentenceType: DilutionCorpusSentenceType;
+  SentenceCount: number;
+}
+
+/** 单文件或第一分片，必须包含 Metadata 和 Sentences。 */
+export interface DilutionCorpusJSONFirstObj {
+  Metadata: DilutionCorpusSourceMetadataObj;
+  Sentences: string[];
+}
+
+/** 后续 JSON 分片，只需要 Sentences。 */
+export interface DilutionCorpusJSONPartObj {
+  Sentences: string[];
+}
+
+/** 单份 JSON 可以是已解析对象或 JSON 字符串。 */
+export type DilutionCorpusJSON = DilutionCorpusJSONFirstObj | string;
+
+/**
+ * B/S/C 句式 JSON 输入。
+ * 单文件传入 JSON 对象或 JSON 字符串。分片传入按顺序排列的数组。
+ * 分片第一项必须包含 Metadata，后续项只需要 Sentences。
+ */
+export type DilutionCorpusJSONInput =
+  | DilutionCorpusJSON
+  | [DilutionCorpusJSON, ...(DilutionCorpusJSONPartObj | string)[]];
+
+export interface DilutionCorpus {
+  /** 规则库尺寸。 */
+  readonly Tier: DilutionCorpusTier;
+  /** 已初始化的一般古文 Corpus。未提供 B 时为 null。 */
+  readonly B: DilutionCorpusObj | null;
+  /** 已初始化的古诗 Corpus。未提供 S 时为 null。 */
+  readonly S: DilutionCorpusObj | null;
+  /** 已初始化的词 Corpus。未提供 C 时为 null。 */
+  readonly C: DilutionCorpusObj | null;
+}
+```
+
+## 网页引用
+
+绕过 NPM 和包管理，你也可以直接在任意网页上直接引用本项目。
+
+在 Release 处下载 `.umd.cjs` 文件，放到自定义位置，然后在网页 `<head>` 标签添加引用：
+
+```html
+<script src="<path>/abracadabra-cn.umd.cjs"></script>
+```
+
+在网页的其他地方调用脚本接口，可以这么写：
+
+```html
+<script>
+  let Abra = new window["abracadabra-cn"].Abracadabra(InputMode, OutputMode);
+
+  //此后的调用方法，和前述调用方法没有差别，直接使用此实例化对象即可。
+  //故不做过多赘述。
+</script>
+```
+
+在实例化对象之后，其余的调用方法请见上一节。
+
+## 自行编译
+
+如果你想要自行编译 JavaScript 库文件，请克隆 main 分支到本地。  
+安装 `npm` 并配置恰当的环境。
+
+安装编译和调试依赖：
+
+```sh
+npm install
+```
+
+然后执行编译指令：
+
+```sh
+npm run build
+```
+
+如果你对密码映射表做出了修改，那么请确保将 JSON 压缩成一行，转义成字符串。  
+然后修改 `ChineseMappingHelper.js` 中的 `OldMapper` 类(传统加密) 或者 `WenyanSimulator` 类(文言加密)：
+
+```js
+this.Map = "...."; // 字符串内填密码映射表
+```
+
+在执行编译时，会自动对文言文密本中的句式语法执行检查，如果有问题，则会报错并提示编译失败。  
+如果你想要单独运行检查，可以执行：
+
+```sh
+npm run test
+```
+
+---
+
+<!-- Source: docs/document/wasm-deploy.md | /document/wasm-deploy.html -->
+
+# WebAssembly 部署
+
+前往[Release 页面](https://github.com/SheepChef/Abracadabra/releases/latest)下载编译好的 WebAssembly `.wasm` 文件。
+
+然后，推荐使用 [**wasmtime**](https://github.com/bytecodealliance/wasmtime) 来调用它，其他 Runtime 不做特别兼容。
+
+本项目的 WebAssembly 模块使用 [**Javy**](https://github.com/bytecodealliance/javy) 编译而来，可通过支持 WASI 的宿主在不同语言环境中调用。
+
+要调用本 WebAssembly 模块，需要使用尚在预览状态的 [**WASI**](https://github.com/WebAssembly/WASI)，目前仅有 wasmtime 提供了最完整的 WASI 支持，但它在各个语言的实现并不一致。
+
+本模块的合法输入为一个 JSON 字符串，输入时请勿附带注释，遵循以下格式：
+
+```json
+{
+  "method": "WENYAN",
+  "inputType": "TEXT",
+  "outputType": "TEXT",
+  "input": "示例文本",
+  "mode": "ENCRYPT",
+  "key": "ABRACADABRA",
+  "WenyanConfig": {},
+  "AdvancedEncConfig": {}
+}
+```
+
+> **[TIP] 输出格式**
+WASM 模块执行完毕后，结果将通过 `stdout` 以 JSON 编码形式输出。
+
+- 如果 `outputType` 指定为 `UINT8`，则输出的是 Base64 编码字符串（或 Base64 字符串数组）。
+- 如果启用了 `FlexibleTransfer` 灵活分段功能，输出可能是一个字符串数组（或 Base64 字符串数组）。
+
+> **[TIP] 密文稀释支持**
+
+WASM 模式下可通过 `WenyanConfig.DilutionConfig` 启用密文稀释。只需传入普通 JSON 对象，缺省项自动补全默认值并执行全参数校验。
+
+由于 WASM 环境限制，**仅支持使用内置 Std 语料库**，无法加载自定义外部语料库。传入配置时请省略 `Corpus` 或将其设为 `null`，传入非空值将会报错。
+
+> **[WARNING] 安全性和性能警告**
+
+此 WASM 模块将 JS 代码和 `QuickJS` 运行时捆绑在一起，允许你在有 `wasmtime` 的环境中调用模块。你需要注意以下事项。
+
+- 执行效率将显著劣于 V8 引擎环境，尤其是执行密集哈希运算的时候。`QuickJS` 是轻量化的 JS 运行时，无法和 V8 媲美。
+
+- `QuickJS` 不支持获取密码学安全随机数，因此，随机数算法将由梅森旋转作为代替。这会**严重削弱加密安全性**，不建议用于敏感数据。
+
+WASM 不是魔曰的主线开发任务，依赖库未经积极更新，如果遇到问题，请提 Issue。
+
+如果 WASM 的使用场景过少，它最终会被移除。
+
+用 wasmtime CLI 调用，在不同的命令行里有不同的方式，大多数时候是输入字符串的字符集的区别，以及是否需要在字符串外面加单引号的区别。
+
+在 Windows CMD 或者 Powershell 中调用，请确保执行了 `chcp 65001` 以调整代码页为 UTF-8。
+
+注意在 Windows CMD 中，输入的字符串**不需要**用单引号囊括。
+
+```sh
+echo '{"method":"WENYAN","mode":"ENCRYPT","inputType":"TEXT","outputType":"TEXT","input":"愿青空的祝福，与我的羽翼同在","key":"ABRACADABRA","WenyanConfig":{"PianwenMode":true}}' | wasmtime abracadabra-cn.wasm
+```
+
+启用密文稀释（内置 Std 语料库）的调用示例：
+
+```sh
+echo '{"method":"WENYAN","mode":"ENCRYPT","inputType":"TEXT","outputType":"TEXT","input":"愿青空的祝福，与我的羽翼同在","key":"ABRACADABRA","WenyanConfig":{"DilutionConfig":{"Enable":true,"DilutionTargetRate":0.18,"FilterMode":"POEM","PoemFilterMode":"FIVE"}}}' | wasmtime abracadabra-cn.wasm
+```
+
+对于其他语言，你需要使用 Wasmtime WASI 的 `stdin` 和 `stdout` 接口来操作本模块的输入输出，调用 `_start` 方法来启动本模块。
+
+下方提供 Python 的示例，其他语言请自行查阅 wasmtime 对应的文档。
+
+```sh
+pip install wasmtime
+```
+
+```python
+import wasmtime
+
+def run_wasi(wasm_file):
+    engine = wasmtime.Engine()
+    module = wasmtime.Module.from_file(engine, wasm_file)
+    store = wasmtime.Store(engine)
+    linker = wasmtime.Linker(engine)
+    wasi = wasmtime.WasiConfig()
+    #Python 的 wasmtime 实现，想写入stdin，必须使用一个文件。
+    #文件里填写要输入的JSON。
+    wasi.stdin_file = "<Path_to_JSON_File>"
+    wasi.inherit_stdout()
+    wasi.inherit_stderr()
+    linker.define_wasi()
+    store.set_wasi(wasi)
+    instance = linker.instantiate(store, module)
+    start = instance.exports(store)["_start"]
+    start(store)
+wasm_file = "<Path_to_WASM_Module_File>"
+try:
+    run_wasi(wasm_file)
+except FileNotFoundError:
+    print(f"Error: WASM file '{wasm_file}' not found.")
+except wasmtime.WasmtimeError as e:
+    print(f"Wasmtime error: {e}")
+except Exception as e:
+    print(f"An unexpected error occurred: {e}")
+```
+
+## 自行编译 (Javy)
+
+首先，拉取仓库，安装 [**Javy**](https://github.com/bytecodealliance/javy)，配置恰当的环境。
+
+然后，像编译普通 JS 库一样，执行：
+
+```sh
+npm install
+
+npm run build
+```
+
+在输出文件夹中，找到 `abracadabra-cn-javy.js`
+
+然后用 Javy 在命令行中编译：
+
+```sh
+javy build "Path/to/abracadabra-cn-javy.js" -o "path/Output.wasm"
+```
+
+---
+
+<!-- Source: docs/document/frontend-deploy.md | /document/frontend-deploy.html -->
+
+# 前端 部署和编译
+
+## 自行部署
+
+前往[Release 页面](https://github.com/SheepChef/Abracadabra/releases/latest)下载 `fastdeploy_X.X.zip`
+
+然后，将它解压到你网站的任意位置，也可以直接上传到静态容器中。
+
+配置路由，即可得到一个与[项目 Demo](https://abra.js.org/)一模一样的页面。
+
+若要自行编译或修改前端代码，请前往前端源代码仓库。
+
+## 一键部署
+
+你可以将魔曰前端一键部署至自己的托管平台账户，以增强去中心化。
+
+魔曰支持通过 **Cloudflare Workers**、**Netlify** 和 **Vercel** 进行一键部署。
+
+点击下方按钮，按照对应平台的提示即可完成部署。
+
+<div style="display: grid;
+    justify-items: left;
+    grid-template-columns: repeat(auto-fill, minmax(169px, 0.2fr));
+    grid-auto-flow: row;
+    grid-gap: 10px;">
+    <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/SheepChef/Abracadabra_demo">
+      <img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare Workers" height="36" />
+    </a>
+    <a href="https://app.netlify.com/start/deploy?repository=https://github.com/SheepChef/Abracadabra_demo">
+      <img src="https://www.netlify.com/img/deploy/button.svg" alt="Deploy to Netlify" height="36" />
+    </a>
+    <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FSheepChef%2FAbracadabra_demo">
+      <img src="https://vercel.com/button" alt="Deploy with Vercel" height="36" />
+    </a>
+</div>
+
+> 部署本项目时请遵守 [AIPL 1.2 许可证](/document/LICENSE.html)，请勿移除版权声明。
+
+## 编译源码
+
+首先，前往[前端源码仓库](https://github.com/SheepChef/Abracadabra_demo)，拉取前端源码仓库的代码。
+
+```sh
+git clone https://github.com/SheepChef/Abracadabra_demo.git
+```
+
+进入项目目录并安装依赖：
+
+```sh
+cd Abracadabra_demo
+npm install
+```
+
+本项目采用统一架构，Web 页面、浏览器扩展以及 Android 应用的源码均已合并至主分支 (`main`)。你可以根据目标平台，运行相应的构建指令：
+
+- **Web 静态页面**
+
+  ```sh
+  npm run build
+  ```
+
+  构建产物位于 `./docs` 目录。
+
+- **Android (Cordova) App**
+
+  ```sh
+  npm run build:android
+  ```
+
+  该命令会自动编译 Vue 并触发 Cordova Release 构建。打包生成的 APK 位于 `Abracadabra-cordova/platforms/android/app/build/outputs/apk/release/`。_(需提前配置好 Android 编译环境及签名)_
+
+- **Chrome 扩展程序**
+
+  ```sh
+  npm run build:chrome
+  ```
+
+  构建产物位于 `./dist-chrome` 目录，可在 Chrome 中选择“加载已解压的扩展程序”。
+
+- **Firefox 扩展程序**
+
+  ```sh
+  npm run build:firefox
+  ```
+
+  构建产物位于 `./dist-firefox` 目录。
+
+- **一键构建所有平台**
+  ```sh
+  npm run build:all
+  ```
+
+## 构建 Android APP
+
+构建 Android APK 依赖于 Apache Cordova，如果你是首次进行打包，请确保本地已配置好相应的 Android 编译环境。
+
+### 环境准备
+
+- 安装 **Java Development Kit (JDK)**（Cordova Android 15 推荐 JDK 17）。
+- 安装 **Android Studio**，并通过 SDK Manager 安装与所用 Cordova Android 版本匹配的 SDK 及 Build Tools。
+- 正确配置系统环境变量 `JAVA_HOME` 和 `ANDROID_HOME`。
+- 安装 **Gradle**，并正确配置环境变量，确保编译路径无中文字符。
+- 全局安装 Cordova CLI：
+  ```sh
+  npm install -g cordova
+  ```
+
+### 准备签名文件 (Keystore)
+
+为了通过 `npm run build:android` 自动化生成可分发的 Release APK，你必须配置应用签名。
+
+1. 使用 Android Studio 或 `keytool` 生成一个 `.jks` 密钥库文件（例如命名为 `Abracadabra.jks`）。
+2. 将该文件放置在项目根目录的 `Abracadabra-cordova` 文件夹内。
+3. 按需修改或核对 `Abracadabra-cordova/build.json` 中的签名配置，确保 `storePassword`、`alias` 等参数与你的密钥库一致。
+
+### 清理缓存与构建
+
+如果你修改过图标 (res 目录) 或 `config.xml`，建议在打包前清理一次 Cordova 缓存以防止旧资产残留：
+
+```sh
+cd Abracadabra-cordova
+cordova clean android
+cd ..
+npm run build:android
+```
+
+---
+
+<!-- Source: docs/document/comparison.md | /document/comparison.html -->
+
+# 技术演进和功能对比
+
+魔曰项目并非一蹴而就，而是站在了众多前辈的肩膀上。以下是文本风格化与数据处理领域内极具代表性的几款历史工具，我们对其技术特性进行了客观梳理。
+
+## 核心特性概览
+
+| 工具名称          | 风格特征        | 加密机制          | 运行环境  | 开源状态    |
+| :---------------- | :-------------- | :---------------- | :-------- | :---------- |
+| **魔曰 (本项目)** | 🟢 仿文言文     | 🟢 独立密钥 (AES) | 🟢 离线   | 🟢 社区开源 |
+| **与熊论道**      | 🟢 特殊熊语汉字 | ⚪ 编码替换       | ⚪ 服务端 | 🟡 逆向开源 |
+| **兽音译者**      | 🟢 拟声字       | ⚪ 编码替换       | 🟢 离线   | 🟢 社区开源 |
+| **新佛曰**        | 🟢 佛经生僻字   | 🟡 密钥追加 (AES) | ⚪ 服务端 | ⚪ 闭源私有 |
+| **文本隐水印**    | 🟢 零宽字符     | ⚪ 不可见字符     | 🟢 离线   | 🟢 社区开源 |
+
+> **名词解释：**
+>
+> - **风格特征**：输出结果最终展现给用户的视觉风格。
+> - **加密机制**：指底层是否采用了包含密钥的现代密码学算法（而非简单的查表替换或固定密钥）。
+
+> **[TIP] 魔曰密文示例**
+铃曰：“达驿者，涧之鲤也。” 以益木为家者，庭当弗而事之。有轻梦、佳心、新琴之鸳。极岩之曲，事之花而现之琴也。以空，当奏旧家，非声取璃所想颇言。或振楼呈鸢，画灯于鹂，非想迸也，鲤能御木振动，而礼梦弥定。
+
+> **[TIP] 对比范围**
+
+其他项目的实现、服务状态与兼容范围可能随版本变化，以下内容以整理时的情况为准。
+
+## 经典同类项目
+
+### 与熊论道
+
+> **[TIP] 熊曰密文示例**
+熊曰：呋食性類啽家現出爾常肉嘿達嗷很
+
+与熊论道曾是受众最广的文本风格化工具之一，其独特的“熊语”极具辨识度，也是魔曰项目立项的重要灵感来源。
+
+由于历史原因，该工具依赖服务端执行解密且未公开源码，这导致其在 2025 年上旬服务器因故下线后面临密文数据无法解密的风险。基于对互联网历史数据的保护，本项目逆向分析并开源了其算法，以确保其历史密文数据可被解密并归档。
+
+> **[WARNING] 提示**
+
+经过本项目原创逆向分析，熊曰的加/解密算法已被还原，本项目已公开相应实现。
+
+详情请见 [**使用提示**](/document/demo-usage.html#熊曰解密-与熊论道) 和 [**Issue #123**](https://github.com/SheepChef/Abracadabra/issues/123) 。
+
+有关本项目中内置的熊曰解密函数，请见 [**JavaScript 部署**](/document/js-deploy.html#beardecode-熊曰解密函数) 。
+
+---
+
+### 兽音译者
+
+> **[TIP] 兽音密文示例**
+~呜嗷嗷嗷嗷呜呜啊呜嗷呜嗷呜呜~嗷啊呜啊嗷啊呜嗷呜~呜~嗷~呜呜嗷嗷嗷嗷嗷嗷呜啊嗷呜啊呜嗷呜呜~嗷啊嗷啊嗷啊呜嗷嗷~~~
+
+兽音译者是一款极具创意且广受欢迎的编码工具，它将二进制数据转化为由四个拟声词组成的字符串。其设计初衷主要偏向于娱乐和趣味性表达。魔曰在设计时深度借鉴了其纯离线运行的优秀理念，并在此基础上补齐了严密的加密架构和自然语义体系。
+
+---
+
+### 佛曰系列 (新佛曰 / 旧佛曰)
+
+> **[TIP] 佛曰密文示例**
+佛曰：諸南隸僧南降南吽諸陀南摩隸南僧南缽南薩咤南心彌嚴迦聞婆吽願南眾南色南兜南眾南如婆如南
+
+旧佛曰是现存最古老的文字风格化工具之一，诞生于 2010 年左右，在此后的十余年里孕育了诸多衍生版本，堪称此类工具的开山鼻祖。
+
+后续的“新佛曰”引入了 AES-256 加密，但为了简化用户操作，其密钥是固定的且直接附加在密文中，主要依靠佛经生僻字展现其视觉风格。新佛曰同样已于 2025 年上旬因故下线。
+
+---
+
+### 文本隐水印
+
+[文本隐水印](https://github.com/guofei9987/text_blind_watermark/) 是由 guofei9987 开发的优秀开源项目。
+
+它通过 UTF-8 的零宽字符（U+2060/U+FEFF），将任意数据表示为二进制并悄无声息地嵌入到正常文本内，达到了肉眼不可见的神奇效果。魔曰项目在早期构建相关体系时，曾参考过其零宽字符的精妙运用思路。
+
+---
+
+<!-- Source: docs/document/compatibility.md | /document/compatibility.html -->
+
+# 密文兼容性
+
+魔曰在更新过程中始终优先保持 **向后解密兼容性**。
+
+较新的版本通常可以解密旧版本生成的密文，但旧版本不一定能够识别较新版本引入的密文格式或功能。
+
+下表展示不同版本之间的主要密文解密兼容关系。
+
+## 解密兼容性矩阵
+
+**表格左侧所列版本为“解密器版本”**，表示该版本对不同功能类别密文的**解密**兼容能力。
+
+若某一版本未单独列出，且其版本号介于表中相邻两个节点之间，则其密文解密兼容性**与前一个已列出的版本保持一致**，直到下一个兼容性变化节点为止
+
+| 版本       | 简体普通密文 | 简体稀释密文 | 繁体密文 | 高级加密 | 灵活分段传输 |
+| ---------- | :----------: | :----------: | :------: | :------: | :----------: |
+| **V3.0.2** |      🟡      |      🟡      |    🔴    |    🔴    |      🔴      |
+| **V3.1.1** |      🟡      |      🟡      |    🔴    |    🔴    |      🔴      |
+| **V3.1.7** |      🟢      |      🟢      |    🔴    |    🔴    |      🔴      |
+| **V3.2.0** |      🟢      |      🟢      |    🔴    |    🔴    |      🔴      |
+| **V3.2.5** |      🟢      |      🟢      |    🟢    |    🔴    |      🔴      |
+| **V3.3.0** |      🟢      |      🟢      |    🟢    |    🟠    |      🔴      |
+| **V3.3.1** |      🟢      |      🟢      |    🟢    |    🟡    |      🔴      |
+| **V3.3.3** |      🟢      |      🟢      |    🟢    |    🟡    |      🔴      |
+| **V3.5.0** |      🟢      |      🟢      |    🟢    |    🟢    |      🟢      |
+| **V3.5.5** |      🟢      |      🟢      |    🟢    |    🟢    |      🟢      |
+| **V3.8.0** |      🟢      |      🟢      |    🟢    |    🟢    |      🟢      |
+
+### 图例
+
+- 🟢 **完整兼容**：能够解密该类别**截至当前已经出现的全部已知密文格式**。
+- 🟡 **部分兼容**：能够解密该类别中的部分密文，但由于后续格式变化，不能保证解密全部后续密文。
+- 🟠 **仅兼容早期格式**：该功能已经受到支持，但仅完整支持其早期格式；后续版本对格式进行了明显修改。
+- 🔴 **不支持**：该版本不支持该类别密文，或该功能在当时尚未引入。
+
+> **[TIP] 举例而言**
+
+- `V3.2.5 × 繁体密文` 🟢 表示 V3.2.5 能够解密目前已出现的所有普通繁体密文。
+- `V3.3.1 × 高级加密` 🟡 表示 V3.3.1 能够解密一部分高级加密格式，但不能可靠解密后来版本生成的所有高级加密密文。
+- `V3.3.3 × 灵活分段传输` 🔴 表示 V3.3.3 不具备灵活分段密文的解密支持。
+
+### 注释
+
+1. **普通简体密文**  
+   V3.1.1 修改过个别文言映射，V3.1.7 又修改了压缩字典。因此 V3.0.2–V3.1.5 对之后生成的部分普通密文只能保持部分兼容。自 V3.1.7 起，普通简体非高级密文保持稳定兼容。
+
+2. **繁体密文**  
+   自 **V3.2.5** 起正式支持。V3.2.0 及以前版本无法解密繁体映射生成的密文。
+
+3. **高级加密**  
+   自 **V3.3.0** 起引入。V3.3.1 修改了高级加密标头的插入方式，因此 V3.3.0 只能完整支持最早期的高级加密格式。  
+   V3.5.0 再次扩大标头的随机插入范围，因此 V3.3.1–V3.3.3 对 V3.5.0 以后生成的高级密文仅有部分兼容性。V3.5.0 起完整支持目前的高级加密格式。
+
+4. **灵活分段传输**  
+   自 **V3.5.0** 起引入。由于使用新的分段标头、消息 ID、序列号和重组机制，V3.3.3 及以前版本均不支持。
+
+5. **密文稀释**  
+   自 **V3.8.0** 起引入，但其不影响载荷字，因此与 V3.5.0 保持完整兼容。
+
+---
+
+<!-- Source: docs/document/luhn-compress.md | /document/luhn-compress.html -->
+
+# 压缩和校验管线
+
+为了提高汉字密文的载荷效率并验证解密结果的有效性，魔曰在底层设计了多阶自适应压缩与校验管线。
+
+## 压缩管线
+
+压缩管线在数据被送入 AES 加密前执行。魔曰采用双算法自适应策略，根据输入数据的大小和内容类型自动选择最优算法，以平衡压缩效率与头部开销。
+
+### 自适应压缩
+
+- **Unishox2 压缩(适用于不超过 1024 字节的数据)**：
+  传统的压缩算法（如 Gzip）含有较重的头部元数据，压缩极短文本时反而会导致体积膨胀。魔曰采用针对短文本优化编码的 **Unishox2** 算法。若 Unishox2 压缩后未能减小体积，程序会回落并尝试 **Gzip** 压缩。
+- **Gzip 压缩(适用于大于 1024 字节的数据)**：
+  对于超过 1KB 的数据，魔曰直接使用 **Gzip** 执行高压缩比的压缩。若 Gzip 压缩后未能减小体积，则输出原始未压缩数据。
+
+### URL 字典优化
+
+在短文本(Unishox2)模式下，魔曰针对常见的协议头、常用网盘域名、搜索引擎、版本控制站点及种子特征码等编排了 12 套特定的预置字典。
+若识别到匹配的特征链接，会使用特定字典压缩，并在压缩数据末尾附加一个标识字节(`libmark`，取值 `243~254`)和 `255` 结束符。这在加密磁力链接（推荐使用十六进制特征码）或云盘链接时，能显著提高压缩比。
+
+| 优化类别     | 标识符 (libmark) | 匹配特征与常用域名                                              |
+| :----------- | :--------------: | :-------------------------------------------------------------- |
+| 国内网盘     |       254        | `lanzou`, `pan.quark.cn`, `pan.baidu.com`, `aliyundrive.com` 等 |
+| 国际网盘     |       245        | `mypikpak.com`, `mega.nz`, `drive.google.com` 等                |
+| 国内网站     |       253        | `baidu.com`, `b23.tv`, `bilibili.com`, `weibo.com` 等           |
+| 国际网站 (1) |       252        | `google.com`, `youtube.com`, `x.com`, `twitter.com` 等          |
+| 国际网站 (2) |       244        | `wikipedia.org`, `github.com`, `pages.dev`, `github.io` 等      |
+| 特殊协议头   |       249        | `magnet:?xt=urn:btih:`, `ed2k://`, `thunder://` 等              |
+| 通用后缀 (1) |       248        | `.cn`, `.com`, `.net`, `.org`, `.xyz`                           |
+| 通用后缀 (2) |       247        | `.info`, `.moe`, `.cc`, `.co`, `.dev`                           |
+| 通用后缀 (3) |       246        | `.io`, `.us`, `.eu`, `.jp`, `.de`                               |
+| 通用后缀 (4) |       243        | `.top`, `.one`, `.online`, `.me`, `.ca`                         |
+
+```mermaid
+flowchart TD
+    Start([原始数据 Uint8Array]) --> Luhn[计算并附加 1 字节 Luhn 校验位]
+    Luhn --> SizeCheck{"数据长度 <= 1024 字节?"}
+
+    subgraph Small_Data ["小数据压缩逻辑"]
+        SizeCheck -- 是 --> Unishox["尝试 Unishox2 压缩<br/>(含 URL 预置字典检测)"]
+        Unishox --> UnishoxOk{体积是否减小?}
+        UnishoxOk -- 否 --> GzipFallback[尝试 Gzip 压缩]
+        UnishoxOk -- 是 --> AddMarker[数据尾部附加 libmark 标识及 255]
+    end
+
+    subgraph Large_Data ["大数据压缩逻辑"]
+        SizeCheck -- 否 --> GzipDirect[尝试 Gzip 压缩]
+    end
+
+    GzipFallback --> GzipOk1{体积是否减小?}
+    GzipDirect --> GzipOk2{体积是否减小?}
+
+    GzipOk1 -- 否 --> NoCompress[不压缩, 使用原始附校验位数据]
+    GzipOk1 -- 是 --> GzipResult[Gzip 压缩数据]
+
+    GzipOk2 -- 否 --> NoCompress
+    GzipOk2 -- 是 --> GzipResult
+
+    AddMarker --> End([输出数据并送往加密])
+    GzipResult --> End
+    NoCompress --> End
+```
+
+## 校验管线
+
+解密数据后，系统必须判断密钥是否正确以及密文是否完整。魔曰使用轻量级的 [**卢恩算法**](https://zh.wikipedia.org/zh-cn/%E5%8D%A2%E6%81%A9%E7%AE%97%E6%B3%95)(US2950048，ISO/IEC 7812-1) 对数据执行快速校验。
+
+### 卢恩算法
+
+- **极简性**：校验码仅占用 1 个字节，避免了 HMAC-SHA256(32 字节)等安全签名导致密文过长的问题。
+- **定位**：主要用于检测传输中的随机字符损坏或解密密码错误(不保证固定检错率)。它属于**非密码学强完整性校验**。如需防御针对密文的主动篡改与完整性攻击，请在高级加密套件中开启 **HMAC-SHA256**。
+
+### 校验流程
+
+加密时，计算原始数据的 Luhn 校验位，并将其拼接在原始数据的最末尾。
+解密时，提取最末字节作为期望校验位，对剩余数据重新计算 Luhn 校验位并进行比对，比对通过后再将该校验字节剔除以恢复原始数据。
+
+```mermaid
+flowchart TD
+    Start([解密后解压数据 Uint8Array]) --> Extract[提取最末字节 DCheck<br/>作为存储的校验位]
+    Extract --> Subarray[截取除去最末字节的<br/>数据子数组 Subarray]
+    Subarray --> GetLuhn[计算子数组的 Luhn 校验值 CalculatedCheck]
+
+    GetLuhn --> Compare["CalculatedCheck == DCheck?"]
+    Compare -- 否 --> Error["抛出异常: Checksum Mismatch<br/>解密失败/密钥错误"]
+    Compare -- 是 --> Trim[剔除最末字节校验位]
+    Trim --> Success([输出正确的明文数据])
+```
+
+---
+
+<!-- Source: docs/document/enc.md | /document/enc.html -->
+
+# 加密和混淆管线
+
+魔曰采用密码学主流的 AES-256-CTR 作为核心加密算法，为密文的机密性提供强有力的安全保障。
+
+## AES-256 核心加密
+
+在默认加密模式下，魔曰的密钥与初始化向量(IV)派生如下：
+
+- **密钥生成**：对用户输入的密钥(魔咒)进行一次 SHA-256 哈希，其值作为 AES-256 的加密密钥。
+- **IV 生成**：在第一次哈希的结果后附加两个安全随机字节，再次进行 SHA-256 哈希，取结果的前 16 字节作为 CTR 模式的初始化向量(IV)。为了解密时能重构 IV，这两个附加的随机字节会随密文一起保存。
+
+> **[WARNING] 密钥流重用风险**
+
+默认加密模式下的 IV 仅有 16 bit 的熵。同一密钥重复加密多次时，IV 可能碰撞。
+
+AES-CTR 的密钥流重用(IV 碰撞)会危及密文的机密性，因此敏感数据请启用高级加密模式的 `StrongIV` 功能，并按需启用 HMAC、PBKDF2。
+
+> **[TIP] 为什么削减 IV 长度?**
+
+默认 IV 长度的缩减是经过充分辩论和权衡后的工程决策。
+
+完整的 128 位 IV 会显著增加密文长度，导致密文传输效率大幅下降。因此，默认模式下，魔曰选择以更高的密钥流重用风险为代价，减少 IV 的随机字节数，以大幅缩小密文体积。
+
+但这并不意味着魔曰放弃了安全 —— 魔曰保留完整 IV 等高级加密选项，用户可根据安全需求选择启用，以增强安全性，但也会相应增加密文长度。
+
+## 高级加密套件
+
+魔曰支持数个高级加密组件，允许资深用户根据需要增强密文在特殊场景下的安全性。
+
+启用高级加密套件通常会因为附加签名、盐值或强 IV 而使密文长度增加。除 AES-256-CTR 外，下列密码套件受支持，且均可独立开启和关闭：
+
+- **StrongIV**
+- **HMAC-SHA256**
+- **PBKDF2**
+- **TOTP**
+
+### StrongIV
+
+为了尽可能节省密文长度，魔曰默认使用熵为 16 bits(2 字节)的弱初始化向量来派生 AES 的 IV。
+
+开启 StrongIV 后，魔曰将使用密码学安全的随机数生成器产生完整的 128 bits(16 字节)初始化向量。
+
+- **作用**：大幅降低同一密钥下 IV 重复及密钥流重用的概率。
+- **副作用**：会将密文增长 14 字节，导致最终的文言文密文显著变长。
+
+### HMAC-SHA256
+
+魔曰默认不对消息进行强完整性验证，仅使用轻量级的[**卢恩算法**](https://zh.wikipedia.org/zh-cn/%E5%8D%A2%E6%81%A9%E7%AE%97%E6%B3%95)(US2950048，ISO/IEC 7812-1)来对解密后的结果做快速校验 (不提供密码学完整性保护)。
+
+打开 HMAC 后，魔曰将使用加密密钥对密文执行 HMAC-SHA256 签名，并将 32 字节的签名附加在密文之后。
+
+- **作用**：验证密文数据的完整性，检测对加密数据的篡改。
+- **副作用**：会将密文增长 32 字节。
+
+### PBKDF2
+
+> **[TIP] 提示**
+
+启用 PBKDF2 后，由于需要执行十万次密钥哈希迭代，在部分低算力设备上可能会导致短暂的计算卡顿。
+
+默认情况下，魔曰直接将密钥的一次 SHA-256 哈希作为加密密钥。
+
+打开 PBKDF2 后，魔曰会生成一个 16 字节的随机盐值，并使用 PBKDF2 算法对密钥执行 100,000 次哈希迭代(使用 SHA-256 摘要算法)以派生最终的加密密钥，该盐值会被附加在密文之后。
+
+- **作用**：显著增加密钥派生难度，提高离线口令猜测成本，但不能替代高熵密钥。
+- **副作用**：密文增长 16 字节。
+
+### TOTP
+
+> **[TIP] 提示**
+
+TOTP 并非独立的加密算法，它需要配合 PBKDF2 才能生效。
+
+TOTP 并不能提高密文的机密性，掌握相关密钥者可在有限时间内完全穷举过去一个世纪的所有历史密钥。密文机密性仍然由用户设定的密钥(包括预共享密钥)决定。
+
+TOTP 是 PBKDF2 的附加扩展，允许用户向密文**引入基于时间和预共享密钥的动态盐值**，同时**增加传输效率**：
+
+- 它使用修改后的 TOTP 算法，生成一个 16 位的动态数字(而非传统的 6 或 8 位)。该数字并不直接用于 AES 加密，而是作为 PBKDF2 派生密钥时的“动态盐值”。
+- 允许用户自定义 TOTP 步长窗口(对应时间范围为 3 分钟到 1 年)、预共享密钥(BaseKey，默认为主密钥)以及特定的基准时间戳。
+- **作用**：按指定时间窗口派生密钥。掌握相关密钥和时间参数者仍可能重算历史密钥，不等同于不可逆的消息过期。由于盐值(TOTP 动态数字)是通过时间推导出来的，因此密文无需在尾部附加 16 字节的 PBKDF2 随机盐值，相比于单纯开启 PBKDF2 可以缩短密文长度。
+
+## 三重转轮混淆
+
+转轮混淆之前的原文是使用 AES 加密后编码而成的 Base64 字符串。转轮混淆的作用是改变 Base64 的字符分布特征，从而在将字符映射为汉字前增加一层混淆层。
+
+```mermaid
+flowchart TD
+    subgraph Input ["输入处理"]
+        A[Base64 字符] -->|解析字符位置| B[字符索引]
+    end
+
+    subgraph R_Rotation ["轮转控制 (RoundKey)"]
+        K[密钥 SHA-256] -->|取各字节模10| Op[操作数数组 0~9]
+        Op -->|根据奇偶性| Rot[计算各转轮轮转偏置]
+        Rot -->|步进驱动| R1_Pos[转轮 1 偏置]
+        Rot -->|步进驱动| R2_Pos[转轮 2 偏置]
+        Rot -->|步进驱动| R3_Pos[转轮 3 偏置]
+    end
+
+    subgraph Rotor_Chain ["转轮级联映射"]
+        B -->|查原表索引| idx1[原表索引 I]
+        idx1 -->|查转轮 1 字符| C[转轮 1 映射字符]
+        C -->|查原表索引| idx2[原表索引 J]
+        idx2 -->|查转轮 2 字符| D[转轮 2 映射字符]
+        D -->|查原表索引| idx3[原表索引 K]
+        idx3 -->|查转轮 3 字符| E[转轮 3 映射字符]
+    end
+
+    R1_Pos -.-> C
+    R2_Pos -.-> D
+    R3_Pos -.-> E
+
+    subgraph Output ["输出映射"]
+        E -->|获取混淆后字符| F[Rotated Character]
+        F -->|文言/传统 Simulator| G[getCryptText]
+        G -->|密本查表| H[汉字密文]
+    end
+```
+
+### 密钥与操作数
+
+1. 对主密钥进行 SHA-256 哈希，得到 32 字节的哈希值。
+2. 对这 32 字节的每一个元素执行对 10 取余，得到包含 32 个数字的操作数数组(各元素在 0~9 之间)。
+
+### 轮转规则
+
+加密/解密每个字符时，系统根据操作数数组的当前元素步进旋转转轮，随后将数组索引偏移一位。若偏移到数组末尾则循环重置。
+旋转偏置的计算遵守以下规则：
+
+- 如果操作数为 0，将其当作 10 处理。
+- **操作数为偶数 (N%2 == 0)**：
+  - 第一个转轮(顺序轮)向右轮转 6 位。
+  - 第二个转轮(乱序轮)向左轮转 N 位。
+  - 第三个转轮(顺序轮)向右轮转 Math.floor(N/2) + 1 位。
+- **操作数为奇数 (N%2 != 0)**：
+  - 第一个转轮向左轮转 3 位。
+  - 第二个转轮向右轮转 N 位。
+  - 第三个转轮向左轮转 (N+7)/2 位。
+
+第一个和第三个转轮为顺序轮，第二个转轮为乱序轮(手动打乱)。每次转动的偏置取决于密钥。
+
+### 映射规则
+
+转轮映射采用“字符 -> 索引 -> 字符 -> 索引”的级联查表操作。
+设有一个基准字符表(原映射标准字符串)：
+
+```
+abcdefg...
+```
+
+三个转轮的长度和内容与之对应。转轮旋转相当于改变了该转轮中字符对索引的映射偏移。
+对于输入的字符 `a`：
+
+1. 在原字符表中找到 `a` 的索引，得到 `0`。
+2. 在旋转后的**第一个转轮**中查找索引 `0` 处的字符，假设为 `b`。
+3. 在原字符表中找到 `b` 的索引，得到 `1`。
+4. 在旋转后的**第二个转轮**中查找索引 `1` 处的字符，假设为 `d`。
+5. 在原字符表中找到 `d` 的索引，得到 `3`。
+6. 在旋转后的**第三个转轮**中查找索引 `3` 处的字符，假设为 `i`。
+   由此完成了 `a` -> `i` 的级联映射。每次处理完一个字符后，转轮会按照轮转规则步进，因此相同的字符在不同位置会被映射为不同的字符（且该设计允许字符映射为自身，修正了经典 Enigma 机无法映射为自身的密码学缺陷）。
+
+## 加密总流程
+
+```mermaid
+flowchart TD
+    Start([原始数据 Uint8Array]) --> Checksum[计算并附加 1 字节 Luhn 校验位]
+    Checksum --> Compression[自适应压缩 Unishox2 / Gzip]
+
+    subgraph Enc_Block ["加密与哈希处理"]
+        Compression --> Adv_Check{是否启用<br/>高级加密?}
+        Adv_Check -- 否 --> Standard_Enc[普通加密: AES-256-CTR<br/>附加 2 字节 IV]
+        Adv_Check -- 是 --> PBKDF2_Check{是否启用 PBKDF2?}
+
+        PBKDF2_Check -- 否 --> Key_Direct[使用主密钥 SHA-256 哈希]
+        PBKDF2_Check -- 是 --> TOTP_Check{是否结合 TOTP?}
+
+        TOTP_Check -- 是 --> Key_TOTP[使用 TOTP BaseKey & Epoch 动态衍生密钥]
+        TOTP_Check -- 否 --> Key_Salt[生成 16 字节随机盐并衍生密钥]
+
+        Key_Direct --> Adv_CTR[AES-256-CTR 加密]
+        Key_TOTP --> Adv_CTR
+        Key_Salt --> Adv_CTR
+
+        Adv_CTR --> HMAC_Check{是否启用 HMAC?}
+        HMAC_Check -- 是 --> HMAC_Sig[计算并附加 32 字节 HMAC 签名]
+        HMAC_Check -- 否 --> Append_Salt[附加 PBKDF2 随机盐<br/>若无 TOTP]
+        HMAC_Sig --> Append_Salt
+
+        Append_Salt --> Append_IV[附加 Strong/Weak IV 并附加高级加密配置位]
+    end
+
+    Standard_Enc --> Base64_Enc[Base64 编码并去除 Padding]
+    Append_IV --> Base64_Enc
+
+    Base64_Enc --> Magic_Check{插入何种魔数?}
+    Magic_Check -->|仅高级加密| Insert_Adv[随机插入 += 标头]
+    Magic_Check -->|仅灵活传输| Insert_Flex[随机插入 /=xxxxxxxx 标头]
+    Magic_Check -->|同时启用| Insert_Both[随机插入 += 与 /=xxxxxxxx]
+    Magic_Check -->|无额外模式| Sim_Input[Base64 编码字符串]
+
+    Insert_Adv --> Sim_Input
+    Insert_Flex --> Sim_Input
+    Insert_Both --> Sim_Input
+
+    Sim_Input --> Wenyan_Map[三重转轮混淆 & 文言句式载荷字映射]
+    Wenyan_Map --> Finished([输出最终汉字密文])
+```
+
+---
+
+<!-- Source: docs/document/flexible.md | /document/flexible.html -->
+
+# 灵活分段传输
+
+灵活分段传输 是魔曰针对超长文本或二进制文件传输设计的核心扩展机制。
+
+## 功能
+
+在实际使用中，灵活分段传输能提供以下关键的实用体验：
+
+- **多渠道分发传输**：由于数据被拆分为数个独立的密文段，你可以将它们通过不同的社交平台、论坛贴文或聊天窗口分别发出，最后由接收方一并收集并解密。
+- **乱序接收与自动重组**：每个分段密文中均嵌有隐藏的序列号(SerialNumber)和消息标识(MessageID)。接收方可以杂乱无章地导入密文，系统会自动按 MessageID 归类、按顺序重组并恢复明文，对传输顺序和通道没有任何要求。
+- **改善长文本呈现**：超长密文如果单条转换并大段发送，容易暴露句式重复率或呈现字频特征。分段传输使用一维值噪声(`ValueNoise1D`)对数据进行动态长度切片，允许用户分开甚至跨平台发送密文，便于将较长内容分为多个独立段落。
+- **全有或全无保护(AONT)**：开启 AONT 后，密文分段深度纠缠。解密时必须集齐 100% 的分段，即便只缺失任意一个分段，也无法还原出明文的任何局部片段，便于按整条消息进行恢复。
+
+## 实现机制
+
+为了支持分批分发与无序重组，魔曰在底层实现了四项核心机制：
+
+### 噪声分段
+
+程序使用一维值噪声(`ValueNoise1D`)与余弦平滑插值，在设定的上下限区间内平滑、自适应地产生每一段的分段大小。这种长度分布相比纯随机数更具平滑度，使生成的古文段落长短过渡更加自然。
+
+### AONT
+
+在分段加密前，程序采用基于 MGF1-SHA256 的 4 轮 Feistel 结构操作，对明文进行全有或全无变换(AONT)。
+
+此过程使得所有数据字节彼此纠缠，任何一点数据被篡改或者缺失都会在解密时引发雪崩效应，导致整体数据不可读。此过程是密码学安全的。
+
+启用 AONT 时，系统将在 AONT 执行前对全文进行整体压缩；禁用时，则对各数据段进行独立压缩。通常整体压缩的效率优于独立压缩。所用压缩算法与常规加密模式一致。
+
+AONT 默认开启，除非用户主动关闭。
+
+> **[TIP] 这意味着什么?**
+
+开启 AONT 意味着，缺失/修改任意一个或多个段落的密文，都会导致整条消息完全无法解密，即**全有或全无**。接收方必须完整地接收到某条消息的**所有**密文段落，才能解密该条消息，否则完全无法解密。
+
+反之，关闭 AONT 时，接收到的有效分段可以分别解密。
+
+下方的论文给出了此设计之密码学安全性的证明，具体代码请见 `EncryptHelper.js`。
+
+> Luby, Michael; Rackoff, Charles (April 1988), "How to Construct Pseudorandom Permutations from Pseudorandom Functions", SIAM Journal on Computing, 17 (2): 373–386, doi:10.1137/0217022, ISSN 0097-5397.
+
+### 标头
+
+每个加密后的分段 Base64 数据中，都会被随机插入一个固定长度为 10 字符的标头，格式为 `... /=xxxxxxxx ...`。
+
+- `"/="` 为灵活分段的魔数标识。
+- 后续 8 字符(48 bits)承载元数据，其中 34 位控制字段经主密钥 CTR 处理，14 位局部 IV 不加密：包含用于定位结束位置以重置转轮(`RoundReset`)的 `lengthToBoundary` (9 bits)、局部 `iv` (14 bits)、`messageID` (12 bits)、`SerialNumber` (12 bits) 和 AONT 状态。
+
+标头将在密文的随机位置插入，并在后续字符映射过程中经过进一步混淆，因此不会引入可统计的特征。
+
+### 混合解密
+
+用户可将多个密文消息混在一起解密，前提是它们均启用了灵活传输，且都使用同一个密钥加密。
+
+解密时，解映射器通过 `lengthToBoundary` 精确识别出当前分段的边界，在分段交界处重置三重转轮的状态以避免跨段状态污染。随后，按照 MessageID 归类，并在同一消息下基于 SerialNumber 升序排列，合并拼接后执行 DeAONT 与解密。
+
+> **[TIP] 提示**
+
+当一次性导入多个属于不同消息(即 `MessageID` 不同)的密文段落进行合并解密时，**所有消息必须均启用了灵活分段传输，且加密密码必须保持一致**。
+
+由于解密函数在单次运行中仅接受单一密钥参数，若各消息的密码不同，或未携带分段加密标头，将无法在同一次调用中成功解密。
+
+> **[WARNING] ID 碰撞**
+
+单条消息分段传输的分段数量上限为 4096 段。
+
+两条独立随机生成 ID 的消息，发生 `MessageID` 碰撞的概率为 1/4096 (0.024%)；合并消息越多，碰撞概率越高。发生 ID 碰撞时，不应将这两条消息混合解密。MessageID 不提供发送方身份认证。
+
+## 配置参数
+
+在调用 `WenyanInput` 加密时，可在配置项中传入 `FlexibleTransfer` 的相关参数：
+
+- **Enable** (Boolean, 默认 `false`)：是否启用灵活分段传输。
+- **UseAONT** (Boolean, 默认 `true`)：是否开启全有或全无转换。开启后需要完整分段才能恢复整条消息，但不代替完整性认证，且会导致加密解密时间稍微延长，以及一定的内存开销。
+- **MessageID** (Number, 默认 `-1`)：消息辨识 ID(0~4095)。若设为 -1，系统会随机生成一个，用于在混合接收时区分不同消息。
+- **RandomParagraphing** (Array, 默认 `[20, 80]`)：指定分段的字节数量上下限。范围为 `[10, 380]`，区间越小密文段落越短。
+
+> **[TIP] 提示**
+
+此处的自适应分段是**最外层(字节级)**的切片分段，与文言文仿真层中的**自适应分段**是两个独立且不相干的机制。
+
+在开启灵活分段传输时，数据在最外层(字节级)进行切片分段，每段被独立加密成 Base64。此后各加密段被分别送入文言仿真层，并再次遵循文言文的自适应上限规则进行字符段落切分。
+
+> **[WARNING] 限制**
+
+在处理不同长度的数据时，可接受的每段字节数量上下限也有所不同。启用 AONT 时按整体压缩后的数据长度判断，关闭时按原始数据长度判断。
+
+所有**参与分段的数据**长度在 40KB 以内时均可使用最低下限(10 字节)，若该数据长度 X 大于 40KB，则给定的每段字节数量下限 N 必须满足 `4096 * N >= X`，否则程序将会报错。
+
+灵活分段传输能接受的最大数据长度为 1520KB(1.48MB)，若参与分段的数据长度大于此上限，程序也将报错。
+
+## 流程
+
+### 加密与分段
+
+```mermaid
+flowchart TD
+    Start([原始数据 Uint8Array]) --> AONT_Check{是否启用 AONT?}
+    AONT_Check -- 是 --> EnAONT[EnAONT 混淆]
+    AONT_Check -- 否 --> SegDist[分段长度计算]
+    EnAONT --> SegDist
+
+    SegDist --> SliceData["根据 ValueNoise1D 噪声<br/>自适应切片 [min, max] 字节"]
+    SliceData --> LoopStart[遍历数据块]
+
+    LoopStart --> EncryptChunk[逐块 AES-CTR 加密]
+    EncryptChunk --> Base64Chunk[转为 Base64 并去除 Padding]
+    Base64Chunk --> InsertHeader["随机插入 10 字符标头<br/>/=xxxxxxxx"]
+    InsertHeader --> WenyanMap[文言文仿真映射]
+
+    WenyanMap --> LoopNext{是否处理完所有块?}
+    LoopNext -- 否 --> LoopStart
+    LoopNext -- 是 --> Output[输出多段文言文密文]
+```
+
+### 解密与重组
+
+```mermaid
+flowchart TD
+    Input([多段汉字密文]) --> deMap[解映射 deMap]
+    deMap --> ScanMagic{检测到魔数 /=?}
+
+    ScanMagic -- 是 --> ReadHeader["提取并解密 8 字符标头<br/>获取边界距离 lengthToBoundary"]
+    ReadHeader --> ReachBoundary{到达当前分段边界?}
+    ReachBoundary -- 是 --> SaveChunk["隔离保存分段数据<br/>重置转轮状态 RoundReset"]
+    ReachBoundary -- 否 --> ContinueRead[继续解混淆 Base64 字符]
+    ContinueRead --> ReachBoundary
+
+    ScanMagic -- 否 --> OutputArray[输出分段数据对象数组]
+    SaveChunk --> ScanMagic
+
+    OutputArray --> GroupMsg[按 MessageID 分类归群]
+    GroupMsg --> SortMsg[各分组内按 SerialNumber 升序排序]
+    SortMsg --> DecryptMsg[逐段解密并合并字节流]
+    DecryptMsg --> AONT_CheckD{分段是否含 AONT?}
+    AONT_CheckD -- 是 --> DeAONT[执行反 AONT 逆变换]
+    AONT_CheckD -- 否 --> Restore[还原出原始数据]
+    DeAONT --> Restore
+    Restore --> Finish([解密完成])
+```
+
+---
+
+<!-- Source: docs/document/character.md | /document/character.html -->
+
+# 字符映射管线
+
+字符映射管线是魔曰（Abracadabra）将混淆后的数据符号化为可读中文字符的核心步骤，其包含三个主要部分：
+
+- **分类映射表**：根据词法与语法功能（如名词、动词、形容词、副词）将 Base64 字符映射到相应的古文汉字。
+- **虚词表**：提供各种文言虚词与情态助词的库，用于修饰句式结构。
+- **句式模板库**：编排了一百余种文言句式，为拼接生成看似连贯的古文提供结构语法。
+
+魔曰的字库不同于其他同类工具，它抛弃了大量让人眼花缭乱的冷门生僻字，而是从《通用规范汉字表》的一、二级字中人工挑选出几百个常用的高频汉字，并适当混合了少量的日本和制汉字（仅传统加密存在日本和制汉字），保证了密文的日常观感。
+
+完整的字库与模板定义公开可查，可参考 [**映射表(传统)**](https://github.com/SheepChef/Abracadabra/blob/main/src/javascript/mapping.json) 或 [**映射表(仿真)**](https://github.com/SheepChef/Abracadabra/blob/main/src/javascript/mapping_next.json)。
+
+## 传统映射模式
+
+> **[TIP] 传统模式示例**
+困句夏之全玚凪斋或骏琅咨兆咩谜理金说宙银歌舒
+
+传统模式是魔曰为了兼容老版本或追求极致压缩比而保留的经典模式：
+
+- 它的映射表由几百个无词性分类的常见汉字组成。
+- 密文表现为一长串无规律、无标点的汉字序列。
+- 会在密文的随机位置插入特定的标识字（如 `SIG_DECRYPT_CN` / `SIG_DECRYPT_JP`）来支持自动识别解密。也可以通过“去除标志”来去除标识字，但此时解密需要手动勾选“强制解密”。
+
+> **[WARNING] 已终止支持**
+
+传统加密已终止支持，相关代码不会被移除，但也不会接受进一步更新。
+
+传统加密模式下，不可启用高级加密功能。
+
+## 文言映射模式
+
+文言文仿真模式是魔曰的标配映射模式。它不再是将字符简单地堆叠，而是：
+
+- **词性划分**：将密本汉字严格划分为名词（N）、动词（V）、形容词（A）、副词（AD）。
+- **转轮级联混淆**：每个输入的 Base64 字符，都会首先运行三重转轮级联混淆计算。
+- **查表映射**：根据当前句式模板中该位置要求的词性，在对应的子词表（名词表、动词表等）中检索字符映射。
+- **助词填充**：在非载荷字的位置，随机抽取语气词（如“也”、“乎”）、连词（如“而”、“以”）和情态动词进行组句填充，从而拼接出文法自然的仿真密文。
+
+## 映射流程图
+
+```mermaid
+flowchart TD
+    Input([混淆后 Base64 字符串]) --> ModeCheck{判定映射模式}
+
+    subgraph Traditional ["传统模式映射 (OldMapper)"]
+        ModeCheck -->|传统模式| OldRotor[三重转轮混淆]
+        OldRotor --> OldLookup[无词性密表查表映射]
+        OldLookup --> InsertFlag{是否保留标志?}
+        InsertFlag -- 是 --> AddFlags[随机位置添加标识字]
+        InsertFlag -- 否 --> OldDone[传统密文字符串]
+        AddFlags --> OldDone
+    end
+
+    subgraph Wenyan ["文言模式映射 (WenyanSimulator)"]
+        ModeCheck -->|文言模式| Template[根据总长度与风格<br/>选择文言句式模板序列]
+        Template --> WyRotor[三重级联转轮混淆]
+
+        WyRotor --> LexicalCheck{按模板中<br/>当前位置词性}
+        LexicalCheck -->|名词 N| NMap[名词密表映射]
+        LexicalCheck -->|动词 V| VMap[动词密表映射]
+        LexicalCheck -->|形容词 A| AMap[形容词密表映射]
+        LexicalCheck -->|副词 AD| ADMap[副词密表映射]
+
+        Template --> TokenFill[非载荷字位置: 情态动词/虚词填充]
+
+        NMap --> Format[标点符号插入与段落格式化]
+        VMap --> Format
+        AMap --> Format
+        ADMap --> Format
+        TokenFill --> Format
+
+        Format --> WyDone[仿真文言文密文]
+    end
+
+    OldDone --> End([输出最终密文])
+    WyDone --> End
+```
+
+---
+
+<!-- Source: docs/document/wenyan.md | /document/wenyan.html -->
+
+# 文言文仿真管线
+
+文言仿真管线负责将加密并编码混淆后的 Base64 字符串，映射为仿古书面文本中的若干个“载荷字”，并穿插虚词与标点，从而拼装出在句法上看似通顺的仿古文言文。
+
+用户可以通过调节随机因子、选择特定文体风格(骈文/逻辑)来干预生成的密文特征。
+
+以下是文言仿真的核心步骤：
+
+1. **分段计算**：对超长密文进行自适应段落分割。
+2. **三段式负载分配**：将单段内的总字符数(负载)分配给“初段(Begin)”、“中段(Main)”、“末段(End)”。
+3. **句式与词性模板选择**：在对应的句式库中检索符合分配负载的文言句式，并根据文体风格(骈文/逻辑/混合)执行二次过滤。
+4. **语素映射与级联混淆**：按模板语法，将 Base64 字符逐个通过三重转轮混淆，并映射为对应词性的汉字，同时随机填充虚词。
+5. **标点与段落格式化**：在句间插入合理的标点符号或换行符，并进行标点闭合校验。
+
+> **[TIP] 提示**
+
+此处阐述的是普通文言文仿真时的分段和组句功能。密文稀释启用时，将采取不同的分段和组句方法。
+
+密文稀释的组句结果，将直接提交至 [**映射和标点控制**](#映射和标点控制) 部分。
+
+有关密文稀释算法的细节，请见 [**密文稀释**](/document/dilution.html)。
+
+> **[TIP] 文言文加密示例**
+光韵开云，雅于莺茶，停而行之之谓速。是故无悦无谜，无瑞无聪，裳之所走、树之所振也。旧铃之纯水，常为悦水之莹风。人曰：“瑞琴之路，常留于其所允行而不读之处。” 璃非笑而去之者，孰可无鹏。非将选也，非可指也，书非当事涧，仍继叶言，奈何，同森而非航水也，能鸢者益。
+
+## 载荷分配
+
+### 自适应分段
+
+如果输入的 Base64 字符长度超过了设定的单段上限(即 `RandomParagraphing[1]`，默认 80)，仿真器会调用 `distributePayload()` 利用一维值噪声自适应地切分成若干个分段，段落之间插入段落标记(`Z`)。
+
+> **[TIP] 提示**
+
+此处的自适应分段是 **文言文仿真层** 的字符级分段，与高级加密项下的 **灵活分段传输** 是两个独立且不相干的机制。
+
+在开启灵活分段传输时，数据在最外层(字节级)进行切片分段，每段被独立加密成 Base64。此后各加密段被分别送入文言仿真层，并再次遵循本处的自适应上限规则进行字符段落切分。
+
+### 三段式负载分配
+
+对于单段密文，仿真器会将其总字符数均分为三份，按比例(2:6:2)分别分配给 **Begin(引入段)**、**Main(论述段)**、**End(收尾段)**。每一段都拥有一个独立的句式库，用于保证文章有合理的“起承转合”结构。
+
+## 句式选择
+
+对于每一段的负载量，算法的选择流程分为两个主要阶段：
+
+- **第一阶段：负载拆分与平滑**
+  将各段的负载量拆分为若干个 `1 ~ 9` 之间的子负载(因为单个句式能承载的载荷字数量为 1 到 9 个)。拆分时根据用户设定的**随机滑条**概率决定是采用“尽可能选择大载荷的贪心策略”，还是“随机拆分策略”。拆分后，调用 `processArray()` 对子载荷数组进行后处理，打乱并合并过于零碎的载荷，防止生成连续雷同的句法。
+- **第二阶段：句式检索与过滤**
+  遍历 `Begin`、`Main`、`End` 对应的子载荷列表，在对应的句式库中检索匹配当前载荷数的模板。如果用户指定了“骈文”或“逻辑”过滤器，算法会过滤出对应的文体模板(骈文 C/E，逻辑 D/E)，并在候选集中随机抽取一个句式模板。
+
+```mermaid
+flowchart TD
+    Start([Base64 字符长度 L]) --> SizeCheck{"L > RandomParagraphing[1]?"}
+
+    SizeCheck -- 是 --> Distribute[distributePayload<br/>使用值噪声切分为多段]
+    SizeCheck -- 否 --> SingleSeg[单段负载]
+
+    Distribute --> LoopSeg[遍历各分段]
+    SingleSeg --> DistributeInt["distributeInteger<br/>分配为三段负载: [Begin, Main, End]"]
+    LoopSeg --> DistributeInt
+
+    subgraph Phase1 ["第一阶段: 负载分配 (Allocation)"]
+        DistributeInt --> LoopParts1["遍历三段 i = 0, 1, 2"]
+        LoopParts1 --> Decompose["子载荷拆分<br/>贪心或随机选择 1~9 整数"]
+        Decompose --> LoopPartsNext1{遍历结束?}
+        LoopPartsNext1 -- 否 --> LoopParts1
+    end
+
+    Phase1 --> ProcessArray[processArray 优化平滑<br/>打乱/合并过于零碎的载荷]
+
+    subgraph Phase2 ["第二阶段: 句式检索与过滤 (Query & Filter)"]
+        ProcessArray --> LoopParts2["遍历三段 i = 0, 1, 2<br/>确定库 Lib: Begin/Main/End"]
+        LoopParts2 --> LoopSubPayloads[遍历该段下的各个子载荷 TargetPayload]
+        LoopSubPayloads --> QueryLib[句式库检索<br/>找到所有匹配 TargetPayload 的模板]
+
+        QueryLib --> StyleCheck{校验风格设置}
+        StyleCheck -->|骈文 Mode| PianFilter[匹配 C/E 类对仗骈文句式]
+        StyleCheck -->|逻辑 Mode| LogicFilter[匹配 D/E 类转折逻辑句式]
+        StyleCheck -->|默认 Mode| DefaultFilter[25% 概率匹配 C/D/E 类<br/>75% 概率匹配全类型]
+
+        PianFilter --> RandomSelect[随机挑选一个模板]
+        LogicFilter --> RandomSelect
+        DefaultFilter --> RandomSelect
+
+        RandomSelect --> LoopSubPayloadsNext{当前段子载荷处理完?}
+        LoopSubPayloadsNext -- 否 --> LoopSubPayloads
+        LoopSubPayloadsNext -- 是 --> LoopPartsNext2{三段均处理完?}
+        LoopPartsNext2 -- 否 --> LoopParts2
+    end
+
+    Phase2 --> AppendZ{是否为多段加密?}
+    AppendZ -- 是 --> AddSeparator[追加段落分隔标志 Z]
+    AppendZ -- 否 --> SegLoopNext{是否处理完所有分段?}
+    AddSeparator --> SegLoopNext
+
+    SegLoopNext -- 否 --> LoopSeg
+    SegLoopNext -- 是 --> Output[生成完整的短句模板二维数组]
+```
+
+## 映射和标点控制
+
+在选定句式序列后，程序会将所有选中的句式解析为语素(Token)数组，并使用双层循环进行遍历与替换：
+
+- **载荷字(N/V/A/AD)**：这些位置对应密文的有效载荷。程序每次取出一个 Base64 字符，运行**三重转轮混淆**，根据当前位置的词性(名词、动词、形容词、副词)在对应密表中映射为一个文言汉字。
+- **情态动词(MV)与虚词**：这些不是有效载荷，其存在是为了使句子通顺。程序会从对应的文言助词/虚词库中随机抽取汉字填入。
+- **标点符号(P/Q/T/R/Z)**：
+  - `P` (句号)、`Q` (问号)、`T`（感叹号）在句子末尾添加对应的标点。
+  - `R` (冒号和双引号) 用于生成对话句式(例如 `人曰：“...”`)，程序会管理双引号的开启与闭合，防止出现未闭合的悬空引号或连续冒号。
+  - `Z` (换行) 插入段落分隔符 `\n\n`。
+- **逗号自动控制**：为了避免生成全是逗号或句号的单调文章，程序在组句循环中会统计连续逗号的个数。如果逗号数达到阀值，会自动强制将当前分包的连接标点替换为句号，并重置计数器。
+
+```mermaid
+flowchart TD
+    Start([模板二维数组 & Base64 字符]) --> LoopSent[外层循环: 遍历句子]
+    LoopSent --> LoopToken[内层循环: 遍历语素 Token]
+
+    LoopToken --> TypeCheck{语素类型?}
+
+    TypeCheck -->|载荷字 N/V/A/AD| PayloadMap["取 Base64 字符 -> 三重转轮混淆<br/>按词性查密表映射汉字"]
+    TypeCheck -->|情态动词 MV| MVMap[随机选择情态动词]
+    TypeCheck -->|虚词/助词| VirtualMap[查对应虚词库随机选择]
+    TypeCheck -->|文字字面量| LiteralAppend[原样保留并追加]
+
+    TypeCheck -->|特殊标点 P/Q/T/R/Z| PuncHandle["标点管理器: 处理引号闭合<br/>或段落换行"]
+
+    PayloadMap --> AddOutput[追加到临时字符串]
+    MVMap --> AddOutput
+    VirtualMap --> AddOutput
+    LiteralAppend --> AddOutput
+    PuncHandle --> AddOutput
+
+    AddOutput --> CommasCheck{是否启用标点 &<br/>连续逗号达到上限?}
+    CommasCheck -- 是 --> ForcePeriod[将连接标点替换为句号<br/>并重置计数器]
+    CommasCheck -- 否 --> NormalComma[添加普通连接标点]
+
+    ForcePeriod --> CheckFinished{所有语素遍历完毕?}
+    NormalComma --> CheckFinished
+
+    CheckFinished -- 否 --> LoopToken
+    CheckFinished -- 是 --> FormatCheck{是否要求去除标点?}
+
+    FormatCheck -- 是 --> RemovePunc[过滤清除所有标点符号]
+    FormatCheck -- 否 --> TraditionalCheck{是否要求繁体输出?}
+
+    RemovePunc --> TraditionalCheck
+    TraditionalCheck -- 是 --> OpenCC[调用 OpenCC 转换为繁体中文]
+    TraditionalCheck -- 否 --> End([输出仿真文言文密文])
+    OpenCC --> End
+```
+
+---
+
+<!-- Source: docs/document/dilution.md | /document/dilution.html -->
+
+# 密文稀释
+
+密文稀释(Dilution) 是魔曰针对统计分析防御而专门设计的文言文仿真扩展机制。
+
+普通文言文仿真使用内置的固定句式库组织密文，有效载荷占比较高，文本较长时句式结构和字频分布容易趋于集中。启用稀释后，魔曰会从真实古文、古诗和词句式语料中按目标比例挑选模板，在保留大量非载荷文字的同时嵌入加密汉字，从而在呈现层改变密文的统计分布。
+
+> **[TIP] 稀释密文示例**
+
+约莫香来，倚阑低瞰庭如茶。棠阴散暑，鼎篆凝香，益日一水虚迷。几枝筇兰半烟涧，钟鼓醉中闻。绝代乐鹏，万里沈香殿。
+
+一凉相与，片木生坚浦。只恐家肌亦自宏，二客共阑干。并蒂芙蓉本自双，草色写岩兰动住，堪伤，海上尖峰似剑芒，肠断东长遥，淡烟疏书梅时候。
+
+## 功能
+
+在实际使用中，密文稀释提供以下几项核心能力：
+
+- **调节载荷密度**：通过设置目标载荷率，控制承载加密数据的汉字在全文中的占比。降低载荷率会在密文周围容纳更多真实的古典文句，直接改变载荷字与非载荷字的构成比例。
+- **选择古典文体**：支持指定一般古文、古诗或词来组织密文，也可以混合使用全部文体；选择古诗时，还可以进一步限定为四言、五言或七言。
+- **控制段内分布形态**：提供均匀分布(`UNIFORM`)与集中分布(`CONCENTRATE`)两种模式，可以按需让有效载荷平铺于整段文本，或相对集中于段内连续区间。
+- **扩展句式语料来源**：默认内置经过清洗整理的 Std 标准语料库(约十万行)，同时也支持加载外部单文件或分片语料库，为选句提供更丰富的文本范围。
+
+> **[TIP] 这意味着什么?**
+
+对发送方而言，稀释是在传输长度、文本风貌与统计分布之间增加的一组可调选项。降低目标载荷率后，同样一条消息通常会生成更长的古文或诗词文本。
+
+对接收方而言，解密流程完全保持一致。接收方无需知道发送方生成时使用的载荷率、文体、分布模式或语料库，只需凭原有密钥解密完整密文即可还原明文。
+
+> **[WARNING] 局限性**
+
+稀释的防御作用发生在文本呈现层，用于改变密文的字频、句式重复和段内载荷分布，具体防御效果取决于语料规模、参数配置以及分析所依赖的统计方法，不能由目标载荷率单独推断。
+
+消息本身的机密性仍由底层 AES-256-CTR 算法与密钥保障。若需要验证密文完整性或提高离线口令猜测成本，仍应配合启用 HMAC、PBKDF2 等高级加密套件，详见 [加密和混淆](/document/enc.html)。
+
+降低目标载荷率会成倍增加输出字符数，并增加选句扫描的计算耗时。若加载自定义大型语料库，也会相应增加内存开销。
+
+**由于此功能会显著降低密文传输效率，建议用户仅将稀释功能用于真正值得保护的个别数据**。
+
+## 配置与选择建议
+
+初次使用时，建议保留默认的自适应采样(`SMART`)、均匀分布(`UNIFORM`)和 `0.18` 目标载荷率，先选定偏好的文体，再调整目标载荷率，观察生成长度和文本构成的变化。
+
+- **生成格律诗词**：将文体过滤设为古诗(`POEM`)，再通过古诗字数过滤限定四言、五言或七言。若希望保留尽可能多的候选句式，将两项保持为全部(`ALL`)。
+- **调节连续性与随机性**：在自适应采样模式下降低随机程度(`RandomIndex`)，可让选句更多沿用语料库中的相邻文句；若希望每轮选句都在允许文体中重新随机定位，可改用随机采样(`RANDOM`)。
+- **改变段内载荷密度分布**：若希望段内不同区域的载荷密度产生明显差异，可将分布模式设为集中分布(`CONCENTRATE`)。该选项仅调整选句时的载荷位置偏好，不会将消息变成可分别解密的局部片段。
+
+### 配置参数
+
+在调用 `WenyanInput()` 加密时，可直接传入普通配置对象，也可通过 `new Abracadabra.DilutionConfig()` 创建配置对象，作为文言配置中的 `DilutionConfig` 传入：
+
+- **Enable** (Boolean, 默认 `false`)：是否启用密文稀释。启用后选句由稀释语料库接管，原有的骈文(`PianwenMode`)和逻辑(`LogicMode`)开关不参与稀释选句；标点、繁体、随机因子和分段参数仍继续生效。
+- **DilutionTargetRate** (Number, 默认 `0.18`)：目标载荷率，须为 [0.01, 1] 范围内最多保留两位小数的有限数值。**作用**是估算理想文本长度以控制稀释程度；**副作用**是数值越低，输出密文越长。
+- **FilterMode** (String, 默认 `"ALL"`)：文体过滤模式，可选 `ALL`、`ESSAY`、`POEM`、`LYRIC`，分别对应全部可用文体、仅一般古文、仅古诗与仅词，属于整个搜索过程的硬性约束。
+- **PoemFilterMode** (String, 默认 `"ALL"`)：古诗分句字数过滤，可选 `ALL`、`FOUR`、`FIVE`、`SEVEN`，仅对古诗模板生效，分别筛选每句有效分句均为四言、五言、七言的诗句，或不过滤。
+- **SampleMode** (String, 默认 `"SMART"`)：采样模式，可选 `SMART` 或 `RANDOM`。前者兼顾语料连续性与预算评分，后者每轮选句均重新随机定位。
+- **PayloadDistribution** (String, 默认 `"UNIFORM"`)：段内载荷分配模式，可选 `UNIFORM` 或 `CONCENTRATE`，分别为随文本进度线性分配，或偏向集中于段内的连续区间。
+- **Corpus** (DilutionCorpus | null, 默认 `null`)：稀释使用的语料库容器。启用稀释且该项为空时，构造函数会自动加载内置的 Std 标准语料库。
+- **PoemAutoLineBreak** (Boolean, 默认 `false`)：是否为古诗每条模板末尾自动添加单换行。不影响词模板与段落之间的双换行。
+- **StyleRandomIndex** (Number, 默认 `50`)：起始位置随机因子，范围为 [0, 100]。当存在多个可用起始区域时，按该百分比概率随机挑选起点，而非固定选取预算评分最优的起点。
+- **RandomIndex** (来自外层 `WenyanConfig`, Number, 默认 `50`)：随机因子，范围为 [0, 100]。启用稀释后不再影响单句长短，而是仅在 `SMART` 模式下控制每轮选句按该百分比概率主动跳出当前连续上下文并重新随机定位，推荐设置为`0`(`0` 表示尽量连续推进，`100` 表示每轮都重新随机定位，`RANDOM` 模式下固定每轮重新定位，忽略此项)。
+
+完整字段与 TypeScript 类型定义见 [JavaScript 部署](/document/js-deploy.html#dilutionconfig-稀释配置)。
+
+> **[WARNING] 参数须知**
+
+`DilutionConfig` 既支持传入普通配置对象，也支持通过 `new Abracadabra.DilutionConfig()` 创建。未提供的字段会自动补全默认值，所有参数均会执行完整校验，任意非法取值都会抛出错误。
+
+`WenyanConfig.RandomIndex` 在密文稀释功能打开时负责控制采样的上下文连续性，默认值仍为 50，但此时未必有最佳结果。稀释时推荐设置为`0`。
+
+目标载荷率超出 `[0.01, 1]`，以及随机因子超出 `[0, 100]` 时，构造函数都会抛出错误。
+
+语料库 `Corpus` 若显式传入非 `null` 值，**必须**通过 `new Abracadabra.DilutionCorpus()` 初始化；直接传入普通对象作为语料库将被拒绝。
+
+> **[TIP] 区别不同的随机指数**
+
+本项目不同功能中，有几个随机指数设置项需要特别区分。
+
+**`RandomIndex`(普通仿真模式)**，属于外层 `WenyanConfig`，控制**组句过程中的载荷分配倾向**。数值越高，单步分配的载荷量越倾向于零碎(更易生成短句)，反之则偏好较大载荷的句式。
+
+**`RandomIndex`(密文稀释模式)**，同为外层 `WenyanConfig`，启用稀释后不再影响单句长短，仅在 `SMART` 模式下控制**选句过程中每轮跳出上下文连续性的概率**。
+
+**`StyleRandomIndex`(密文稀释模式)**，属于 `DilutionConfig`，仅在**需要通过锚点选定新的扫描起点时**生效，控制按多大概率从多个可行起点中随机挑选而非取平均质量最优者。
+
+## 语料库和规则集
+
+稀释功能的语料主要分两个部分：
+
+- **一般古文语料**：以 [**尔雅**](https://huggingface.co/datasets/RUCAIBox/Erya-dataset) 数据集收录的大量古文文本为基础。涵盖各种来源广泛，多种多样的古典文献，为稀释功能提供大量不同长度、结构和载荷密度的文言文句式。
+- **诗词语料**：以 [**chinese-poetry**](https://github.com/chinese-poetry/chinese-poetry) 语料库收录的《御定全唐诗》《全宋词》等古典诗词文本为基础，一般古文语料作为补充。提供具有相对固定字数和韵律结构的诗词句式，支持独立的诗词生成模式。
+
+原始语料经过大规模文本清洗、字符归一化、句式筛选、去重及模板化处理，最终转换为可供魔曰使用的稀释规则集。
+
+生成的规则集按照句式类型分为古文(B)、古诗(S)和宋词(C)，每条模板均包含载荷位点、有效长度等必要信息，并进一步按照数量规模划分为不同级别(Tier)，配备相应的 Manifest 元数据，以支持运行时的随机采样、载荷率控制与句式定位。
+
+规则集和语料库的总规模为千万级别，目前公开的规则集为 Std 级别，包含十一万行语料。
+
+为防止滥用，更大规模的规则集和其复现代码暂不公开，语料库将不断优化更新。
+
+| Tier          | 基础句式规模 | C 类句式 |  总句式数量 |   数据大小 |
+| ------------- | -----------: | -------: | ----------: | ---------: |
+| **Std**(自带) |      100,000 |   10,000 |     110,000 |   8.27 MiB |
+| Plus          |      500,000 |   50,000 |     550,000 |  41.26 MiB |
+| Pro           |    1,000,000 |   80,191 |   1,080,191 |  81.09 MiB |
+| Supra         |    5,000,000 |   80,191 |   5,080,191 | 383.49 MiB |
+| Mega          |   10,000,000 |   80,191 |  10,080,191 | 761.20 MiB |
+| Ultra         |         ———— |   80,191 | ~15,000,000 |   ~1.0 GiB |
+
+## 目标载荷率与分段机制
+
+### 载荷率与长度预算
+
+在魔曰的加密管线中，明文经校验、压缩、AES-256-CTR 加密及 Base64 编码后，生成待映射的 Base64 字符串。
+
+每个 Base64 字符对应映射层中的一个**载荷位点**，最终生成一个汉字。句式中的其余汉字和标点不承载数据。
+
+选句器首先按待映射的载荷总数和目标载荷率计算全文的理想有效长度：
+
+```text
+全文理想有效长度 = 待映射载荷总数 / 目标载荷率
+```
+
+例如，待映射的 Base64 数据共有 100 个字符时，目标载荷率设为 0.2 对应 500 字的理想有效长度，降至 0.1 则增至 1000 字。
+
+> **[TIP] 长度统计标准**
+
+模板有效长度包含句内标点(如逗号、顿号)，不包含末尾标点。每个载荷占位符按 1 个字符计数，其余文字按 Unicode 码点计数(避免将生僻字的代理对计为两个字符)。
+
+此外，显示换行符与后续标点处理都会改变最终字符串长度。因此，理想有效长度并不等同于最终输出字符串的字符长度。
+
+### 滚动预算与载荷优先原则
+
+每条模板的载荷数与有效长度均为离散整数。选句器不能为了精确凑齐比例而截断模板，也不能丢弃任何待加密数据。因此，**完成全部载荷映射是必须满足的硬性条件，目标载荷率则是尽量逼近的预算目标**。
+
+1. **载荷层噪声分段**：选句器先使用步长为 `0.5` 的一维值噪声(`ValueNoise1D`)，在分段参数指定的区间(默认 `[20, 80]`，最大 `[20, 200]`)内将总载荷切分为若干个载荷段。
+2. **段级滚动预算**：进入每一载荷段时，程序根据剩余理想长度与剩余载荷数按比例分配本段预算：
+
+```text
+本段理想有效长度 = max(0, (全文理想有效长度 - 已完成段有效长度) × 本段载荷数 / 全文剩余载荷数)
+```
+
+若前段生成得偏长，后段可用的长度预算会自动收紧，反之则适当放宽。
+
+这种滚动补偿有助于全文平均载荷率向目标靠拢。但当长度预算耗尽时，程序仍须继续选取正载荷模板直至承载完所有数据。因此，即使将目标载荷率设为 1，最终密文也不保证全部由载荷字构成。
+
+### 双层分段与换行控制
+
+低载荷率会使同一份载荷对应较长的文本。为避免单个段落过长，稀释在载荷分段之外增加了一层**显示长度分段**：
+
+- 当某载荷段的理想有效长度超过分段上限的两倍时，程序启用一个独立的一维值噪声生成器(步长 `0.5`)，在原分段区间两倍的范围内(默认 `[20, 80]` 对应 `[40, 160]` 字)滚动生成显示段落的目标长度。
+- 每次提交模板后，显示计数器累加该句有效长度并加 1(计入句末标点占位)。一旦超出目标长度且本段载荷尚未耗尽，就记录一个候选切分位点，并重新抽取下一个显示段的目标长度。
+- 整段载荷选句完毕后，程序自前向后检查候选切分位点：若切分后留下的尾段长度不足显示下限(分段下限的两倍)，则停止插入后续分段标记，将过短的尾段合并至前段。
+- 载荷段末尾及保留的显示切分位点会插入段落分隔(输出为双换行，全篇末尾不追加)。
+- 对于启用了古诗自动换行的古诗模板，在句末标点与引号闭合处理完成后会追加单个换行(已有换行时不重复添加)。
+
+> **[TIP] 不同的分段层次**
+
+灵活分段传输在**字节层**切分数据并独立加密；文言载荷分段在**Base64 字符层**分配段落配额；稀释显示分段仅控制**呈现文本的排版长度**。
+
+三者分别作用于密码学封装、载荷配额与阅读呈现。显示分段和古诗换行既不会改变载荷配额，也不会创建新的独立加密分段。
+
+关于字节级分段，详见 [灵活分段传输](/document/flexible.html)。
+
+## 实现机制
+
+稀释选句在 `WenyanSimulator.selectDilutionSentence()` 中完成，随后由原有的 `enMap()` 执行三重转轮混淆、词性查表填充、标点控制与繁简转换。
+
+具体实现见 `ChineseMappingHelper.js` 与 `ChineseDilutionHelper.js`。
+
+### 语料结构与模板校验
+
+`DilutionCorpus` 将语料按文体分为三个保持原顺序的模板数组：一般古文(B)、古诗(S)与词(C)。
+
+内置 Std 语料库采用 Zstandard 压缩随库分发，在无参构造或缺少有效清单时自动解压加载。
+
+每条模板字符串以 `/` 分隔，依次保存载荷数、有效长度、参考载荷率、文体类型与语素序列：
+
+```text
+3/14/0.21/B/N/生/富/贵/何/所/望/，/恨/不/A/嫁/东/N
+```
+
+- **载荷占位符**：支持动词(`V`)、名词(`N`)、形容词(`A`)、副词(`AD`)四种占位符，每个占位符在映射时替换为 1 个对应词性的汉字。
+- **严格整数预算与校验**：选句器使用整数载荷数与有效长度计算预算，不使用已四舍五入的参考载荷率反推长度。读取模板时会重新统计占位符数与有效长度(若末位为句末标点或特殊标点标志则减 1)，并核对文体标识。任何字段校验不通过均会直接报错。
+- **零载荷句式**：不含占位符的纯非载荷模板可在正常选句时补充语境，但仅在正常采样阶段、剩余长度预算严格大于该句长度，且连续零载荷句数未达上限(均匀模式上限为 128 句，集中模式上限为 128 与本段理想长度向上取整中的较大值)时才会被接受。
+
+### 硬过滤约束
+
+文体过滤与古诗字数过滤在整个选句与补足过程中均为**硬性过滤条件**，任何阶段都不会自动跨出允许集合：
+
+1. **文体过滤**：按配置从一般古文、古诗、词中筛选已加载且非空的语料数组，并核对实际句式数量与元数据一致。
+2. **古诗分句字数过滤**：当模板属于古诗且指定了四言、五言或七言过滤时，程序会先将载荷占位符临时替换为单字，再按句内与句末标点拆分诗句并剔除空分句，仅保留所有有效分句字数均严格符合要求的模板。不合字数要求的模板会被跳过，但本次读取仍计入扫描次数上限。
+
+### 候选评分与分布控制
+
+通过硬过滤的候选模板按以下规则评估预算质量并计算抽取权重：
+
+1. **硬性排除**：载荷数超过本段剩余载荷配额的模板直接排除；零载荷模板若不满足上述接受条件也直接排除。
+2. **长度预算惩罚**：
+   - 当本段仍有剩余预算时，按该模板承担的载荷占比计算预期长度(`剩余长度 × 模板载荷数 / 剩余载荷数`)，以相对长度偏差的平方乘以权重系数 `4` 作为惩罚项，偏差越小质量分越高。
+   - 当预算已耗尽时，转为比较单载荷字符开销(`模板长度 / 模板载荷数`)，偏好长度较短且载荷较高的紧凑模板。
+   - 若该模板恰好用完本段全部剩余载荷且仍有预算，还会额外叠加与全部剩余长度之间的闭合偏差惩罚。
+3. **段内分布与闭合保护**：当本段理想长度大于 `0` 时，先根据“已用长度加上当前模板长度”占本段理想长度的比例得到文本进度，再换算为期望载荷进度：
+   - **均匀模式**：期望载荷进度随文本进度线性增长。
+   - **集中模式**：每个载荷段随机划定一个占本段理想长度 80% 的连续区间(区间起点随机落在前 `20%` 范围内)。期望载荷主要在该区间内增长，区间外则偏向使用零载荷或低载荷模板。
+   - 程序比较选后实际载荷与期望载荷的偏差，按偏差平方的指数函数对权重衰减(系数为 2)。若该模板会用完本段最后一点载荷，还会额外依据未用完的长度预算施加闭合指数衰减(系数为 4)，避免在预算仍有较大富余时过早封口而失去继续稀释的空间。
+4. **质量门槛与软惩罚**：经过长度和分布评估后的分值即为候选质量，正常阶段仅接受质量不低于 `0.005` 的模板。随后叠加的两项软惩罚只调节随机抽取权重，不影响合格门槛：
+   - **连续性惩罚**：在保留连续性的轮次中，若候选与上一条选中模板处于同一文体数组且下标更靠后，则按间隔句数线性降权(紧邻下一句间隔为 0 即不降权，每间隔 16 句权重约减半)。跨文体或向前方下标跳转不计距离。
+   - **去重惩罚**：全文已使用过的模板，其抽取权重乘以 `0.2`。这属于软性偏好，候选不足或补足阶段仍允许复用。
+
+### 采样模式与三阶段推进
+
+每轮选句前，随机采样模式固定忽略连续性，先在允许文体中等概率挑选一种，再在该文体数组中随机定位.
+
+自适应采样模式则按文言配置中的随机因子概率，决定本轮是否暂时跳出连续性。
+
+每个载荷段内的选句状态机严格按 **正常采样 → 贪心找零 → 强制闭合** 单向推进，不回退、不重选已提交句子：
+
+1. **正常采样**：
+   - **起点选择**：需要连续性且当前无扫描起点(如段首或上轮邻域失败)时，算法将上一条选中模板的下一位置(未越界时)与最多 80 个不重复的随机位置作为候选锚点。每个锚点向后顺序扫描最多 300 条模板，统计窗口内全部合法候选的平均质量，筛选出至少含 1 条正载荷模板的可行锚点。当存在多个可行锚点时，按起始随机因子指定的百分比概率随机选取一个，否则选取平均质量最高的锚点。
+   - **逐级扩窗与加权抽取**：从选定起点出发，按 `16、64、256、512、1024、2048` 条逐级扩大邻域(扩窗时只扫描新增区间)。一旦合格池不少于 3 条且已扫候选中存在正载荷模板，立即停止扩窗，按最终权重进行加权随机抽取，并把下一轮起点设在实际选中模板的下一位置。
+   - **阶段切换**：单段正常阶段扫描上限为 `131072` 条(包含锚点探测)，扩窗至 `2048` 条仍未选出模板的重定位失败上限为 `256` 次。达到任一上限或无可行锚点时，转入贪心找零阶段。
+2. **贪心找零**：
+   - 仅接受正载荷模板，忽略连续性，每批向后扫描最多 `256` 条(到达数组末尾时切换至下一允许文体或环绕回开头)，累计最多扫描 `2048` 条。
+   - 若本批找到合法正载荷候选，筛选出权重不低于本批最高值 `80%` 的候选并加权随机抽取；若耗尽 `2048` 条扫描仍无候选，转入强制闭合阶段。
+3. **强制闭合**：
+   - 扫描过程中，程序会维护一个最多容纳 32 条正载荷模板的兜底缓存。缓存满且尚无单载荷(P = 1)模板时，会用新遇到的单载荷模板替换最早加入的一项，以保留单位载荷闭合能力。
+   - 进入强制闭合阶段后，程序优先寻找尚未使用过的正载荷模板。先在兜底缓存中按顺序查找第一条未使用且能容纳剩余载荷的模板，若未找到，则从当前游标起环绕扫描全部允许文体，选用第一条未使用且载荷不超过余量的正载荷模板。仅当允许集合内已无可用的未使用模板时，才退回复用此前记录的已用合法模板。
+   - 若完整检查允许集合仍无法凑齐余量，则直接抛出错误并中止生成。
+
+每段结束与全文结束时均会校验载荷总数，任何缺失或多分配都会立即报错。
+
+## 流程
+
+### 稀释选句与加密
+
+```mermaid
+flowchart TD
+    Start([Base64 待映射载荷]) --> Slice[值噪声按段切分载荷配额]
+    Slice --> SegLoop[遍历当前载荷段]
+    SegLoop --> Budget["计算本段滚动长度预算<br/>并确定显示分段目标 (两倍区间)"]
+    Budget --> PhaseCheck{当前采样阶段?}
+
+    PhaseCheck -->|正常采样| ModeCheck{"随机采样或命中<br/>随机跳出概率?"}
+    ModeCheck -- 是 --> RandPos[允许文体内随机定位]
+    ModeCheck -- 否 --> NeedAnchor{已有扫描起点?}
+    NeedAnchor -- 否 --> Anchor["比较后继位置与 80 个锚点<br/>按起始随机因子选定起点"]
+    NeedAnchor -- 是 --> Expand
+    RandPos --> Expand
+    Anchor -->|有可行锚点| Expand["逐级扩窗 16→2048 条<br/>合格候选满 3 条且含正载荷"]
+    Anchor -->|无可行锚点| ToGreedy[切换至贪心找零]
+
+    Expand -->|成功选出| Commit
+    Expand -->|失败或达上限| JumpLimit{"扫描 ≥ 131072 或<br/>重定位 ≥ 256?"}
+    JumpLimit -- 否 --> PhaseCheck
+    JumpLimit -- 是 --> ToGreedy
+
+    PhaseCheck -->|贪心找零| GreedyScan["每批向后扫描 ≤ 256 条正载荷<br/>从最高权重八成以上候选中抽取"]
+    GreedyScan -->|选出| Commit
+    GreedyScan -->|累计达 2048 条仍无解| ToForced[切换至强制闭合]
+    ToGreedy --> PhaseCheck
+    ToForced --> PhaseCheck
+
+    PhaseCheck -->|强制闭合| ForcedPick["优先在缓存与全集中找未使用正载荷<br/>无未用模板时再退回复用"]
+    ForcedPick -->|找到| Commit[提交模板并更新载荷与显示长度]
+    ForcedPick -->|无解| Err([抛出载荷无法闭合错误])
+
+    Commit --> SegDone{本段载荷已完成?}
+    SegDone -- 否 --> PhaseCheck
+    SegDone -- 是 --> DisplayBreak["校验尾段下限并生成段落分隔<br/>并入全篇滚动累计状态"]
+    DisplayBreak --> AllDone{全部载荷段处理完毕?}
+    AllDone -- 否 --> SegLoop
+    AllDone -- 是 --> EnMap["enMap: 三重转轮混淆填入载荷字<br/>处理标点、古诗换行与繁体"]
+    EnMap --> Finish([输出密文])
+```
+
+### 解密还原
+
+```mermaid
+flowchart TD
+    Input([汉字密文]) --> ToSimp[繁体转简体并剔除标点]
+    ToSimp --> FilterPayload["遍历字符: 跳过换行/空白与非载荷字<br/>仅提取密表内的有效载荷汉字"]
+    FilterPayload --> DeMap["逆查表与三重转轮逆混淆<br/>恢复 Base64 (含高级加密/分段标头)"]
+    DeMap --> Decrypt[解码、校验并执行 AES-256-CTR 解密]
+    Decrypt --> Plain([还原明文])
+```
+
+解密时，`deMap()` 只筛选属于字符映射表的载荷汉字，按原顺序执行逆混淆以恢复 Base64 数据，自动跳过所有非载荷文字、显示换行与段落分隔。
+
+因此，接收方不需要重新运行选句算法，也不需要同步发送方的语料库或随机状态。
+
+## 调用示例
+
+### 基础调用
+
+支持直接传入普通配置对象，或使用 `new Abracadabra.DilutionConfig()` 创建配置对象，通过 `WenyanInput()` 的第四个参数传入：
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+const Abra = new Abracadabra();
+const DilutionConfigObj = new Abracadabra.DilutionConfig(
+  true, // Enable: 启用稀释
+  0.1, // DilutionTargetRate: 目标载荷率
+  "POEM", // FilterMode: 仅使用古诗
+  "FIVE", // PoemFilterMode: 仅使用五言
+  "SMART", // SampleMode: 自适应采样
+  "UNIFORM", // PayloadDistribution: 段内均匀分布
+  null, // Corpus: 传入 null 自动加载内置 Std 语料库
+  true, // PoemAutoLineBreak: 古诗每条模板后单换行
+  50 // StyleRandomIndex: 起始位置随机因子
+);
+
+Abra.WenyanInput("示例内容", "ENCRYPT", "ABRACADABRA", {
+  RandomIndex: 0,
+  RandomParagraphing: [20, 80],
+  DilutionConfig: DilutionConfigObj,
+});
+
+const CipherText = Abra.Output();
+
+// 解密时无需传入稀释配置或语料库
+Abra.WenyanInput(CipherText, "DECRYPT", "ABRACADABRA");
+const PlainText = Abra.Output(); // 示例内容
+```
+
+### 加载自定义语料库
+
+使用 `new Abracadabra.DilutionCorpus(Manifest, B, S, C)` 初始化语料库对象，并将其传给配置构造函数的第七个参数：
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+// ManifestJSON、BJSON、SJSON、CJSON 为调用方读取的 JSON 字符串或已解析对象。
+// 不使用的文体传入 null，至少需要提供 B、S、C 中的一种。
+const Corpus = new Abracadabra.DilutionCorpus(
+  ManifestJSON,
+  BJSON,
+  SJSON,
+  CJSON
+);
+
+// 分片必须按原顺序传入：第一片须含 Metadata 和 Sentences，后续片只需 Sentences。
+const SplitCorpus = new Abracadabra.DilutionCorpus(
+  ManifestJSON,
+  [BPart1, BPart2],
+  SJSON,
+  null
+);
+```
+
+初始化时会核对语料分级、文体类型和所有分片合计的句式总数，并严格保留原始句式顺序；清单统计中缺失的字段在运行时对象中设为 null。
+
+> **[TIP] 语料库回落**
+
+不传入参数调用 `new Abracadabra.DilutionCorpus()` 时，自动加载内置的 Std 语料库。
+
+若传入的清单无效(或缺少字符串类型的分级字段)，或者三种文体均为空，同样会自动加载内置 Std 语料库。
+
+---
+
+<!-- Source: docs/document/best-practise.md | /document/best-practise.html -->
+
+# 最佳操作实践
+
+阅读此章节前，请确保你已经熟悉 [Demo 使用指南](/document/demo-usage.html)。
+
+## 基础配置建议
+
+在开始加/解密前，合理的密码设置与密文长度规划是保证输出效果的基础。
+
+### 密钥（密码）的填写与选择
+
+- **默认密码**：如果你留空密码框，魔曰会自动使用默认密钥 `ABRACADABRA`。这适合在公开平台上发布无需对特定人保密、仅作娱乐的密文。
+- **自定义密码**：若你需要限制接收人，或者对数据的保密性有要求，请设置一个尽可能长且复杂的密码。
+- **防止彩虹表**：密码的安全性直接决定了密文的强度。在重要的通信中，务必避免使用弱口令。
+
+### 控制密文在合适的长度
+
+- **不推荐生成过长的密文**：单条文言文密文通常建议控制在 **150 字以内**，具体以输出效果为准。
+- **原因**：当密文过长时，有限的句式库可能导致相同的句式结构重复出现，字频的统计学特征也会变得明显。
+- **超长文本建议**：如果必须要传输大段文本，建议使用 [灵活分段传输](#_4-灵活分段传输实践) 机制将其分片。
+
+## 文言仿真加密策略
+
+用户可以通过调整**随机因子滑条**与**骈文/逻辑**开关，生成不同文体特征的密文。
+
+### 混合模式（默认推荐）
+
+- **操作**：关闭所有特有模式，保持随机滑条在适中位置（默认 50）。
+- **效果**：仿真算法会参考概率随机组合各种句式，生成的句式更加多样，适合多数应用场景。
+
+### 通顺度优化
+
+- **操作**：只要密码和原文相同，加密出的所有不同密文均可以正常解密。如果对生成的文言句法感觉生硬，可以多次点击加密按钮重新生成，直到筛选出观感最自然的密文。
+
+### 逻辑优先策略
+
+- **目的**：生成具有强烈论证、转折和推理特征的文言散文，呈现较连贯的论证和转折结构。
+- **操作**：打开 **逻辑优先** 开关，并将随机性滑条拖到最左侧（0）。
+- **效果**：系统会优先使用最长的可用句，使密文由较多的转折、逻辑复合句构成，使上下文的伪逻辑链条最为显著。
+
+### 效率与骈文优先策略
+
+- **目的**：在增强文言风格的同时，尽量缩短生成的密文字符数。
+- **操作**：打开 **骈文格律** 开关，并将随机性滑条拖到最左侧（0）。
+- **效果**：系统会优先选择四字/五字对仗骈文句式，提升单位密文汉字承载的数据载荷比，从而显著缩短最终密文的长度。
+
+## 密文稀释的使用策略
+
+密文稀释（Dilution）通过在真实古籍语料中按比例嵌入载荷字，在文本呈现层改变字频、句式重复与段内载荷分布，适合在可接受更大传输长度的前提下改善文本自然度并降低统计特征。
+
+详细参数与机制见 [密文稀释](/document/dilution.html)。
+
+### 常规均衡配置（默认推荐）
+
+- **操作**：开启 **密文稀释**，保持默认的 **目标载荷率**（`18%` / `0.18`） 并将上下文随机性维持在较低位置（Demo 默认为 `0`）。
+- **适用场景**：日常较短消息，希望兼顾古典文本连贯性、输出长度与生成速度的场景。
+- **效果**：选句器优先沿用语料库中的连续上下文并按滚动长度预算选句，兼顾成文观感与载荷密度控制。
+
+### 低载荷与语料增强策略
+
+- **目的**：进一步降低载荷汉字在全文中的密度，丰富长文本下的句式变化，缓解局部分布集中问题。
+- **操作**：将 **目标载荷率** 下调至 `10%` 以下，**文体过滤** 优先选用底本更庞大的 **全部** 或 **古文**。
+  - 在极客模式中，可按需加载更大规模的 **自定义语料库**。
+- **注意**：降低载荷率会成倍增加输出字符数与选句耗时，加载大型语料库也会提升内存占用。**由于传输效率显著下降，建议仅对少数重点保护内容启用低载荷稀释**。
+
+### 格律诗词输出策略
+
+- **目的**：输出篇幅更紧凑、句型工整且贴近传统诗词排版的密文。
+- **操作**：将 **文体过滤** 设为 **古诗** 或 **宋词**
+  - 选用古诗时，可进一步限定为 **五言** 或 **七言** 并开启 **古诗自动换行**，同时可将 **目标载荷率** 适当提高（如 `10%` 以上）。
+- **效果**：短促规整的诗词句式更容易贴合较高载荷占比需求。接收方解密时**无需同步任何稀释参数或语料库**，自动忽略非载荷字与排版换行即可还原。
+
+### 组合使用建议
+
+- **配合密码学套件**：稀释仅作用于文本呈现层，消息机密性与防篡改仍依赖密钥与算法本身。重要数据请结合高强度密码及 **StrongIV**、**HMAC**、**PBKDF2** 使用。
+- **避免单段过长**：对较长明文启用稀释容易导致密文显著增长，如有需要，可先配合 **灵活分段传输** 在字节层切片后再执行稀释。
+
+## 高级加密套件的权衡
+
+高级加密模式允许资深用户配置不同的安全算法套件，但需要在密文长度与安全性之间做出折中。
+
+### 最高安全性配置
+
+- **操作**：打开高级加密主开关，同时开启 **StrongIV**、**HMAC**、**PBKDF2**。
+- **适用场景**：对数据机密性与完整性有极高要求，且不在乎密文长度的通信。
+- **效果**：生成完整的 16 字节随机 IV 以降低密钥流重用风险，使用 PBKDF2 迭代十万次提高口令猜测成本，并通过 HMAC 检测密文数据的篡改。这会显著增加最终密文的汉字字符数。
+
+### 安全与效率平衡配置
+
+- **操作**：打开高级加密主开关，保留 **StrongIV** 与 **HMAC**，按需启用 **PBKDF2** 和 **TOTP**。
+- **适用场景**：使用高熵密钥，且需要兼顾密文长度与完整性校验的场景。
+- **效果**：保留随机 IV 与密文数据校验。关闭 PBKDF2 可缩短密文，但不适合使用弱口令。
+
+## 灵活分段传输实践
+
+灵活分段传输（Flexible Transfer）能够解决长文本加密时单条字数受限，以及句式大量重复导致仿真质量下降的问题。
+
+### 长文本分段
+
+- 当加密内容多于 200 字节时，可考虑开启灵活传输。它会在字节层对数据分段并独立加密，便于分次发送，减少单条长文本中的句式重复。将密文分次多渠道传输，可提升生成文本在上下文中的随机性，减轻文本质量降低的影响。
+
+### 合理选用 AONT 模式
+
+- **安全性最大化（默认）**：保持 `UseAONT` 开启。接收方必须收齐所有的密文分段才可解密。分段需要完整合并后才能还原整条明文。AONT 不替代消息完整性认证。
+- **效率与容错优先**：在传输信道丢包严重且各分段信息独立、不介意被局部还原时，可关闭 `UseAONT`。此时，某一段的丢失不会妨碍其他已收齐分段的正常解密。
+
+### 分段字节上下限的选择
+
+- **微型分段（[10, 30] 字节）**：单句精简，但 10 字符的分段标头在每段密文中的空间占比会提高，导致整体密文膨胀率偏高。
+- **大型分段（[100, 300] 字节）**：单句能容纳更多载荷，整体密文更短。但单段字节过大（如超过 300 字节）会导致单段内句式重复。
+
+## 融入上下文
+
+- **排版建议**：文言文密文可与说明性文字共同呈现，但应与真实诗词、引文明确区分，并保留可完整复制的密文。
+- **说明**：上下文可能影响文本的统计特征与模型分类结果，具体表现取决于样本及模型。
+
+## 传统加密模式（遗留特性）
+
+> **[WARNING] 已终止支持**
+传统加密已终止支持。相关代码将作为向下兼容特性保留，但不再接受更新，且不支持高级加密和灵活传输套件。
+
+### 安全优先
+
+- 设置尽可能长和复杂的密码，并按需勾选“去除标志”以省略固定标志字。解密时，接收端需要手动勾选“强制解密”以启动解密。
+
+### 效率优先
+
+- 留空密码使用内置的 `ABRACADABRA` 密钥，保留标志位。程序会自动识别密文标志位进行智能解码，适合追求传输效率与便捷度的场景。
+
+---
+
+<!-- Source: docs/document/FAQ.md | /document/FAQ.html -->
+
+# 常见问题和使用提示
+
+这里列出一些常见问题的答案，以及使用提示。
+
+## 搭配合适的上下文
+
+密文的语言特征与排版、上下文有关。密文在搭配适当上下文的时候，可以达到最佳效果。
+BERT 等文本分类模型对密文的分类结果，可能因样本和上下文而异。
+
+上下文对分类结果的影响需通过具体实验验证，不能保证任何模型的判定结果。
+混合排版时，应确保密文能够被完整提取。
+
+> **[DETAILS] 排版示例 /《红楼梦》第一回（改编）**
+士隐意欲也跟了过去，方举步时，忽听一声霹雳，有若山崩地陷。士隐大叫一声，定睛一看，只见烈日炎炎，芭蕉冉冉，所梦之事便忘了大半。又见奶母正抱了英莲走来。士隐见女儿越发生得粉妆玉琢，乖觉可喜，便伸手接来，抱在怀内，斗他顽耍一回，又带至街前，看那过会的热闹。方欲进来时，只见从那边来了一僧一道：那僧则癞头跣脚，那道则跛足蓬头，疯疯癫癫，挥霍谈笑而至。及至到了他门前，看见士隐抱著英莲，那僧便大哭起来，又向士隐道：“施主，你把这有命无运，累及爹娘之物，抱在怀内作甚？”士隐听了，知是疯话，也不去睬他。那僧还说：“舍我罢，舍我罢！”士隐不耐烦，便抱女儿撤身要进去，那僧乃指著他大笑，口内念了几句言词道：
+**物以极纯，远说骏福，岩歌以风。冷棋歌春，叶霞任琴。宏涧静御，森霞攸笑，是物也，火临冰善，鲤短莺绮。本应度后，非奏铃云，绸将雪之。使其盈恋灵求，乐棋辄彰，城使福之。**
+士隐听得明白，心下犹豫，意欲问他们来历。只听道人说道：“你我不必同行，就此分手，各干营生去罢。三劫后，我在北邙山等你，会齐了同往太虚幻境销号。”那僧道：“最妙，最妙！”说毕，二人一去，再不见个踪影了。士隐心中此时自忖：这两个人必有来历，该试一问，如今悔却晚也。
+
+## 合理使用密文稀释
+
+密文稀释功能有助于直接改变文本外观，而不需要手动追加额外上下文和排版。
+
+目标载荷率越低，密文越长，嵌入的真实古文也越多。这有助于防御某些攻击，但也会导致密文的传输效率降低。
+
+目标载荷率越高，密文越短，载荷字的出现频率更高。但过于密集的载荷字可能显著破坏古文的外观和语义，此时应考虑使用普通的仿真加密模式。
+
+- 用户应当仅将密文稀释功能用于保护**值得保护的个别数据**，尤其不建议用于包含汉字的数据。多数情况下，一个汉字的数据量约等于三个英文字符，尝试处理大量汉字，将导致密文长度快速增长，密文传输效率显著降低。
+- 不同的目标载荷率，适合不同的文体：
+  - 低载荷率(<10%)适用各种体裁的古文，但“一般古文”的语料数量显著更多，可行域广泛，因此会得到更好的多样性。
+  - 高载荷率(>10%)更适用宋词和古诗，因为它们的语义容忍度更高。一般古文也可使用，但效果可能较差。
+- 目标载荷率仅作为软约束。实际载荷率则取决于各种因素，包括语料库本身，体裁过滤，以及生成时的随机取值。
+
+## 善用十六进制字符串
+
+字符范围 ABCDEF abcdef 0123456789 可用于表示十六进制。  
+压缩时会用两种策略分别压缩，然后比较结果长度，取较小的那个。
+
+- 策略一，将文本当成十六进制执行解码，然后再压缩。
+- 策略二，将文本当成普通 UTF-8 字符串压缩。
+
+第一种策略在加密磁力链接时尤为有效。
+
+**因此使用本项目加密磁力链接时，推荐使用十六进制特征码而非 Base32 编码后的特征码。**  
+使用十六进制特征码能得到更短的结果。
+
+## 请勿添加固定前缀
+
+本项目在未来的任何时候，都不会添加形如 `魔曰：` / `熊曰：` 的固定前缀。  
+因为这会引入与密文正文无关的固定格式特征。
+
+不过，"魔"字不是载荷字，用户即使自行加上前缀，一并复制，也不会影响解密。  
+因此有特殊需要的用户可以自行加上前缀，但前缀并不增加加密安全性。
+
+## 善用随机滑条
+
+在 Demo 加密主卡片上有随机性滑条(RandomIndex)供用户设置，在两种文言文模式下有不同的用处。
+
+无论用户如何设置随机指数和过滤开关，均不会影响密文的解密。
+
+### 普通仿真
+
+普通仿真时，用户设定的随机指数，主要影响组句过程中的载荷分配步骤。
+
+随机指数越高，每一步分配的载荷量就越有可能变得零碎。从而让整段文本变得零碎。反之亦然。
+
+"零碎"，即文本中有大量孤立句式：
+`X曰`、`非X也`、`非能X也`
+
+句式随机指数可以随用户喜好设置，一般推荐设置为 50（居中位置），如果你更喜欢整齐一点的密文，可以调小它。
+
+### 密文稀释
+
+密文稀释功能启用时，用户设定的上下文随机指数，主要影响自适应语料采样过程中的连续性策略概率。
+
+随机指数越高，每一个采样步骤将更有可能跳转到某个随机位置。从而让文本变得更“随机”。
+
+> **[TIP] 简而言之**
+
+"随机"，即文本的上一句可能是诗词，而下一句突然变成奏章，再下一句突然变成史论。
+
+可以简单理解为上下文的连续性。
+
+上下文随机指数可以随用户喜好设置，一般推荐设置为 0 (连续性优先)，如果你更喜欢杂乱的密文，可以调高它。
+
+## 合理使用高级加密
+
+高级加密模式允许资深用户选择加密套件，提供更强的加密安全性。但高级加密也有诸多局限性，用户应当合理使用高级加密以达到自身目的。
+
+- 高级加密会显著增加密文的长度，最多可达数百字。  
+  **若对密文长度有要求，谨慎使用高级加密。**
+
+- 为了使高级加密有意义，**请避免使用弱口令/默认密钥**。  
+  任何复杂的密码学套件都无法提升弱口令的安全性。
+
+- 仅打开高级加密主开关而不使用任何功能，其标头仍然会添加到密文中。  
+  **若不使用任何高级加密功能，请关闭高级加密主开关。**
+
+- KDF 是计算密集功能，在低性能设备上运行时会有明显卡顿。
+
+- 打开 TOTP 功能，可免于向密文后方追加 KDF 盐值，从而缩短密文长度。
+
+- TOTP 功能本身不会增加密钥的熵，其安全性主要由 BaseKey 决定。  
+  **若想进一步提升密文安全性，可自定义一个与加密密钥不同、足够随机的 BaseKey。**
+
+## 繁體中文(香港)
+
+針對使用繁體中文的用戶，魔曰現已支援繁體中文輸入/輸出。
+
+魔曰采用的繁體中文類別為香港繁體，爲確保加解密一致性，亦采用逐字轉換的方式，因此可能與實際語言習慣不同。
+
+用戶在加密時打開 `繁體中文` 開關，可即時得到繁體中文密文。解密時，並毋須打開此開關，流動應用會自動做出適當處置。
+
+> **[TIP] 繁體中文示例**
+
+琴以秀，堅則為航庭，舒則為振鴛。不必關也，清則為求空，臨則為航戀。風聽而瑞鶯連也，予關夫極鏡繡冰，在秋月之雪。益鸝事於路而報琴，當短取彩局，而歌説不靜，非請彰也。
+
+---
+
+## 附录：完整 TypeScript 类型声明（`src/javascript/main.d.ts`）
+
+```ts
+/*
+ * Copyright (C) 2025-2026 SheepChef (a.k.a. Haruka Hokuto)
+ *
+ * 这是一个源代码公开的软件。
+ * 在遵守AIPL-1.2许可证的前提下，
+ * 你可以自由复制，修改，分发，使用它。
+ *
+ * 查阅 Academic Innovation Protection License(AIPL) 来了解更多 .
+ * 本作品应随附一份完整的 AIPL-1.2 许可证全文。
+ *
+ */
+
+declare module "abracadabra-cn";
+
+export interface WenyanConfig {
+  /** 指定是否为密文添加标点符号，默认 true/添加; */
+  PunctuationMark?: boolean;
+  /** 密文算法的随机程度，越大随机性越强，默认 50，最大100，超过100将会出错; 启用稀释功能时，用于控制上下文随机性。*/
+  RandomIndex?: number;
+  /** 控制文言文密文的稀释配置; */
+  DilutionConfig?: DilutionConfig;
+  /** 指定超长密文所使用的分段函数每段载荷上下限。传入 min 和 max，默认 20/80。min 小于 20, max 大于 200, 或者 max < min 将会出错; */
+  RandomParagraphing?: [number, number];
+  /** 指定是否强制生成骈文密文，默认 false; */
+  PianwenMode?: boolean;
+  /** 指定是否强制生成逻辑密文，默认 false; */
+  LogicMode?: boolean;
+  /** 指定输出文本是否为繁体中文，默认 false; */
+  Traditional?: boolean;
+}
+
+export interface AdvancedEncConfig {
+  /** 指定是否启用高级加密功能，默认 false/不开启; 灵活传输功能的启用与否，由其自身的属性单独控制*/
+  Enable?: boolean;
+  /** 指定是否使用完整16字节IV，默认 true/开启*/
+  UseStrongIV?: boolean;
+  /** 指定是否使用HMAC对消息签名，默认 false/不开启; */
+  UseHMAC?: boolean;
+  /** 指定是否对密钥加盐并使用密钥衍生函数 false/不开启;*/
+  UsePBKDF2?: boolean;
+  /** 指定是否使用TOTP作为密钥衍生的盐值，默认 false/不开启，若不使用密钥衍生函数，则不生效;*/
+  UseTOTP?: boolean;
+  /** 指定TOTP时间窗口，取值范围 0~15
+   *  对应 [3 5 10 30 min] [2 6 12 h] [1 3 5 d] [1 3 Week] [1 2 6 Month] [1 yr], 默认4;
+   * **/
+  TOTPTimeStep?: number;
+  /**
+   * 指定用于TOTP加密的Unix时间戳记，以毫秒为单位(JS标准)，默认为系统时间；
+   */
+  TOTPEpoch?: number;
+  /**
+   * 指定用于TOTP加密的预共享密钥，默认为加密主密钥，推荐使用网站域名作为此项密钥以提升安全性;
+   * 注意，TOTP的安全性主要依赖于此BaseKey
+   */
+  TOTPBaseKey?: string;
+  /**
+   * 指定灵活传输配置，若此项不是一个Object则默认不启用。
+   * 高级加密的Enable参数，对灵活传输不生效。
+   */
+  FlexibleTransfer?: FlexibleTransferConfig;
+}
+
+//分段加密和分段传输的配置。
+//每段密文单独执行高级加密，AONT在加密之前单独执行。
+export interface FlexibleTransferConfig {
+  /** 指定是否启用灵活传输功能，默认 false/不开启 */
+  Enable?: boolean;
+  /** 指定是否启用全有或全无转换(AONT)，默认 true/开启，开启后必须获得所有密文才可以解密完整内容，但是会导致解密速度变缓慢*/
+  UseAONT?: boolean;
+  /** 指定临时消息ID，有助于防止混淆不同发送方的消息，默认-1为随机选择(0~4095)*/
+  MessageID?: number;
+  /**
+   * 指定所使用的分段函数每段字节数量上下限。传入 min 和 max，默认 20/80。min 小于 10, max 大于 380, 或者 max < min 将会出错;
+   *
+   * 注意，灵活传输的分段为字节级，而非载荷字级。二者互不干涉。
+   *
+   * *380字节约为500个以上的载荷字
+   */
+  RandomParagraphing?: [number, number];
+}
+
+export interface DilutionConfig {
+  /** 指定是否启用密文稀释功能，默认 false/不开启 */
+  Enable?: boolean;
+  /** 指定用户期望的目标密文载荷率，应当是 [0.01,1] 之间的两位精度的浮点数。目标载荷率不代表实际密文的精确载荷率，将允许有必要误差。默认为 0.18*/
+  DilutionTargetRate?: number;
+  /** 文体过滤配置。
+   *
+   * ESSAY 为仅使用一般古文，POEM 为仅使用古诗，LYRIC 为仅使用宋词。
+   *
+   * ALL 不特别过滤，随机使用全部文体，默认 ALL */
+  FilterMode?: "ALL" | "ESSAY" | "POEM" | "LYRIC";
+  /** 古诗过滤配置，若不启用古诗则此配置无效。
+   *
+   * FOUR/FIVE/SEVEN 分别过滤出四言/五言/七言。
+   *
+   * ALL 不特别过滤，随机使用全部诗词。 */
+  PoemFilterMode?: "ALL" | "FOUR" | "FIVE" | "SEVEN";
+  /** 采样模式，SMART 为自适应算法采样。RANDOM 为简单随机采样。默认为 SMART */
+  SampleMode?: "SMART" | "RANDOM";
+  /** 段内载荷分配的模式， UNIFORM 为均匀。CONCENTRATE 为集中。默认为 UNIFORM */
+  PayloadDistribution?: "UNIFORM" | "CONCENTRATE";
+  /** 传入一个稀释语料库对象，用于稀释，若不传，则使用内置库 */
+  Corpus?: DilutionCorpus | null;
+  /** 古诗词每条模板后自动单换行，默认 false；段落仍使用双换行 */
+  PoemAutoLineBreak?: boolean;
+  /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 50。*/
+  StyleRandomIndex?: number;
+}
+
+/** Dilution Corpus 的尺寸分级。 */
+export type DilutionCorpusTier =
+  | "Nano"
+  | "Micro"
+  | "Mini"
+  | "Std"
+  | "Plus"
+  | "Pro"
+  | "Supra"
+  | "Mega"
+  | "Ultra";
+
+/** B 为一般古文，S 为古诗，C 为词 */
+export type DilutionCorpusSentenceType = "B" | "S" | "C";
+
+/** 两端均包含；Manifest 未提供该统计时为 null。 */
+export type DilutionCorpusRange = [number, number] | null;
+
+/** 已初始化的单一 B/S Corpus。 */
+export interface DilutionCorpusObj {
+  Metadata: DilutionCorpusMetadataObj;
+  /** 保持输入 JSON 中的句式顺序。 */
+  Sentences: string[];
+}
+
+/** 已初始化的 Corpus 元数据。 */
+export interface DilutionCorpusMetadataObj {
+  /** 规则库尺寸。 */
+  Tier: DilutionCorpusTier;
+  /** B 为一般古文，S 为古诗，C 为词 */
+  SentenceType: DilutionCorpusSentenceType;
+  /** 当前 B/S/C Corpus 的句式总数。 */
+  SentenceCount: number;
+  /** 运行时使用的精简统计对象，不是原始 JSON 中的 Manifest 文件名。 */
+  Manifest: DilutionCorpusManifestObj;
+}
+
+/** 当前 B/S/C 的必要统计；Manifest 未提供的字段为 null。 */
+export interface DilutionCorpusManifestObj {
+  /** 非零载荷率的众数（精确到两位小数）。 */
+  TargetBaseRate: number | null;
+  /** 全部模板的载荷率边界。 */
+  PayloadRateHardLimit: DilutionCorpusRange;
+  /** 非零载荷率边界。 */
+  NonZeroPayloadRateHardLimit: DilutionCorpusRange;
+  /** 单句有效长度边界。 */
+  SentenceLengthHardLimit: DilutionCorpusRange;
+  /** 单句载荷数量边界。 */
+  PayloadCountHardLimit: DilutionCorpusRange;
+}
+
+/** 发行 Manifest JSON；其他非必要字段允许存在，但不会进入运行时对象。 */
+export interface DilutionCorpusSourceManifestObj {
+  Tier: DilutionCorpusTier;
+  Statistics?: Partial<
+    Record<DilutionCorpusSentenceType, Partial<DilutionCorpusManifestObj>>
+  >;
+}
+
+/** 原始 B/S/C JSON 第一片的 Metadata。 */
+export interface DilutionCorpusSourceMetadataObj {
+  Tier: DilutionCorpusTier;
+  SentenceType: DilutionCorpusSentenceType;
+  SentenceCount: number;
+}
+
+/** 单文件或第一分片：必须包含 Metadata 和 Sentences。 */
+export interface DilutionCorpusJSONFirstObj {
+  Metadata: DilutionCorpusSourceMetadataObj;
+  Sentences: string[];
+}
+
+/** 后续 JSON 分片：只需要 Sentences。 */
+export interface DilutionCorpusJSONPartObj {
+  Sentences: string[];
+}
+
+/** 单份 JSON 可以是已解析对象或 JSON 字符串。 */
+export type DilutionCorpusJSON = DilutionCorpusJSONFirstObj | string;
+
+/**
+ * B/S/C 句式 JSON 输入。
+ * 单文件传入 JSON 对象或 JSON 字符串；分片传入按顺序排列的数组。
+ * 分片第一项必须包含 Metadata，后续项只需要 Sentences。
+ */
+export type DilutionCorpusJSONInput =
+  | DilutionCorpusJSON
+  | [DilutionCorpusJSON, ...(DilutionCorpusJSONPartObj | string)[]];
+
+export interface DilutionCorpus {
+  /** 规则库尺寸。 */
+  readonly Tier: DilutionCorpusTier;
+  /** 已初始化的一般古文 Corpus；未提供 B 时为 null。 */
+  readonly B: DilutionCorpusObj | null;
+  /** 已初始化的古诗 Corpus；未提供 S 时为 null。 */
+  readonly S: DilutionCorpusObj | null;
+  /** 已初始化的词 Corpus；未提供 C 时为 null。 */
+  readonly C: DilutionCorpusObj | null;
+}
+
+export interface CallbackObj {
+  /** 回调数据的标签 */
+  Type?: string;
+  /** 回调数据的值 */
+  Value?: any;
+}
+
+type Callback = (Data: CallbackObj) => any;
+export class Abracadabra {
+  /** 文言文生成配置构造函数。 */
+  static WenyanConfig: new (
+    PunctuationMark?: boolean,
+    RandomIndex?: number,
+    DilutionConfigObj?: DilutionConfig,
+    RandomParagraphing?: [number, number],
+    PianwenMode?: boolean,
+    LogicMode?: boolean,
+    Traditional?: boolean
+  ) => WenyanConfig;
+  /** 高级加密配置构造函数。 */
+  static AdvancedEncConfig: new (
+    Enable?: boolean,
+    UseStrongIV?: boolean,
+    UseHMAC?: boolean,
+    UsePBKDF2?: boolean,
+    UseTOTP?: boolean,
+    TOTPTimeStep?: number,
+    TOTPEpoch?: number,
+    TOTPBaseKey?: string | null,
+    FlexibleTransfer?: FlexibleTransferConfig
+  ) => AdvancedEncConfig;
+  /** 灵活传输配置构造函数。 */
+  static FlexibleTransferConfig: new (
+    Enable?: boolean,
+    UseAONT?: boolean,
+    MessageID?: number,
+    RandomParagraphing?: [number, number]
+  ) => FlexibleTransferConfig;
+  /** 密文稀释配置构造函数。 */
+  static DilutionConfig: new (
+    Enable?: boolean,
+    DilutionTargetRate?: number,
+    FilterMode?: "ALL" | "ESSAY" | "POEM" | "LYRIC",
+    PoemFilterMode?: "ALL" | "FOUR" | "FIVE" | "SEVEN",
+    SampleMode?: "SMART" | "RANDOM",
+    PayloadDistribution?: "UNIFORM" | "CONCENTRATE",
+    Corpus?: DilutionCorpus | null,
+    PoemAutoLineBreak?: boolean,
+    StyleRandomIndex?: number
+  ) => DilutionConfig;
+  /** 语料库构造函数；不传 Manifest 时加载内置语料库。 */
+  static DilutionCorpus: new (
+    Manifest?: DilutionCorpusSourceManifestObj | string | null,
+    B?: DilutionCorpusJSONInput | null,
+    S?: DilutionCorpusJSONInput | null,
+    C?: DilutionCorpusJSONInput | null
+  ) => DilutionCorpus;
+  /** 调试回调数据构造函数。 */
+  static CallbackObj: new (Type?: string, Value?: any) => CallbackObj;
+  static TEXT: "TEXT";
+  static UINT8: "UINT8";
+
+  static ENCRYPT: "ENCRYPT";
+  static DECRYPT: "DECRYPT";
+  static AUTO: "AUTO";
+
+  /**
+   * Abracadabra 魔曰加密
+   *
+   * 创建一个 Abracadabra 实例
+   *
+   * @param {string} inputType 指定输入数据类型，可以是 TEXT 或者 UINT8，默认TEXT
+   * @param {string} outputType 指定输出数据类型，可以是 TEXT 或者 UINT8，默认TEXT
+   *
+   * @author Haruka Hokuto (SheepChef)
+   * @copyright Copyright (C) 2025-2026 SheepChef (a.k.a. Haruka Hokuto)
+   * @license AIPL-1.2
+   */
+  constructor(inputType?: "TEXT" | "UINT8", outputType?: "TEXT" | "UINT8");
+
+  /**
+   * 魔曰 文言文加密模式
+   *
+   * @param {string | Uint8Array} input 输入的数据，根据此前指定的输入类型，可能是字符串或字节数组
+   * @param {string} mode 指定模式，可以是 ENCRYPT DECRYPT 中的一种;
+   * @param {string} key 指定密钥，默认是 ABRACADABRA;
+   * @param {WenyanConfig} WenyanConfigObj 文言文的生成配置;
+   * @param {AdvancedEncConfig} AdvancedEncObj 指定是否启用安全加密特性;
+   * @param {Callback}callback 回调函数，获取执行过程中特定位置的结果数据，调试时使用
+   * @return {number} 成功则返回 0（失败不会返回，会抛出异常）
+   */
+  WenyanInput(
+    input: string | Uint8Array,
+    mode: "ENCRYPT" | "DECRYPT",
+    key?: string,
+    WenyanConfigObj?: WenyanConfig,
+    AdvancedEncObj?: AdvancedEncConfig,
+    callback?: Callback
+  ): number;
+
+  /**
+   * 魔曰 传统加密模式
+   *
+   * @param {string | Uint8Array} input 输入的数据，根据此前指定的输入类型，可能是字符串或字节数组
+   * @param {string} mode 指定模式，可以是 ENCRYPT DECRYPT AUTO 中的一种;
+   * @param {string} key 指定密钥，默认是 ABRACADABRA;
+   * @param {bool} q 指定是否在加密后省略标志位，默认 false/不省略;
+   * @return {number} 成功则返回 0（失败不会返回，会抛出异常）
+   */
+  OldInput(
+    input: string | Uint8Array,
+    mode: "ENCRYPT" | "DECRYPT" | "AUTO",
+    key?: string,
+    q?: boolean
+  ): number;
+
+  /**
+   * 魔曰 传统加密模式
+   *
+   * **这是一个过时的接口，请尽可能切换到新接口 OldInput()**
+   *
+   * @param {string | Uint8Array} input 输入的数据，根据此前指定的输入类型，可能是字符串或字节数组
+   * @param {string} mode 指定模式，可以是 ENCRYPT DECRYPT AUTO 中的一种;
+   * @param {string} key 指定密钥，默认是 ABRACADABRA;
+   * @param {bool} q 指定是否在加密后省略标志位，默认 false/不省略;
+   * @return {number} 成功则返回 0（失败不会返回，会抛出异常）
+   */
+  Input(
+    input: string | Uint8Array,
+    mode: "ENCRYPT" | "DECRYPT" | "AUTO",
+    key?: string,
+    q?: boolean
+  ): number;
+
+  /**
+   * 魔曰 文言文加密模式
+   *
+   * **这是一个过时的接口，请尽可能切换到新接口 WenyanInput()**
+   *
+   * @param {string | Uint8Array} input 输入的数据，根据此前指定的输入类型，可能是字符串或字节数组
+   * @param {string} mode 指定模式，可以是 ENCRYPT DECRYPT 中的一种;
+   * @param {string} key 指定密钥，默认是 ABRACADABRA;
+   * @param {bool} q 指定是否为密文添加标点符号，默认 true/添加;
+   * @param {int} r 密文算法的随机程度，越大随机性越强，默认 50，最大100，超过100将会出错;
+   * @param {bool} p 指定是否强制生成骈文密文，默认 false;
+   * @param {bool} l 指定是否强制生成逻辑密文，默认 false;
+   * @return {number} 成功则返回 0（失败不会返回，会抛出异常）
+   */
+  Input_Next(
+    input: string | Uint8Array,
+    mode: "ENCRYPT" | "DECRYPT",
+    key?: string,
+    q?: boolean,
+    r?: number,
+    p?: boolean,
+    l?: boolean
+  ): number;
+
+  /**
+   * 魔曰 解密熊曰加密密文
+   *
+   * @param {string} input 输入的数据，只能是字符串
+   * @return {number} 成功则返回 0（失败不会返回，会抛出异常）
+   *
+   * 解密与熊论道(熊曰加密)2020年算法更新后的密文。
+   *
+   */
+  BearDecode(input: string): number;
+
+  /**
+   * 魔曰 获取加密/解密后的结果
+   * @returns {string | Uint8Array} 根据此前指定的输出类型，可能是字符串或字节数组；或者分段传输输出的多个结果
+   */
+  Output(): string | Uint8Array | string[] | Uint8Array[];
+}
+```

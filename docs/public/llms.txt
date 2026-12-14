@@ -1,0 +1,48 @@
+﻿# Abracadabra（魔曰） v3.8.0
+
+> Abracadabra（`abracadabra-cn`）是零运行时依赖的文本加密与古文仿真/稀释库，支持将文本或二进制数据通过 AES-256 及可选高级加密套件加密为文言文、古诗或宋词，提供 ESM / UMD / Javy WASM 产物。
+>
+> **许可证与合规边界（AIPL-1.2）**：本项目采用学术创新保护许可证 1.2（Source-Available，非 OSI 无限制开源协议，与 GPL 不兼容）。允许个人非商业使用、学习研究、教学演示、安全审阅及符合第 4.2 条的媒体/艺术创作；未经著作权人书面授权，禁止商业用途（第 4 条）与竞争性学术用途（含学位论文、学术发表与学术竞赛，第 6 条）。分发或提供衍生网络服务须保留版权声明、标注 AIPL-1.2 并公开完整对应源代码（第 3 条）。第三方依赖受各自原始许可证约束。
+
+## 按任务开始
+
+- [调用与集成指南](./llm-guide.txt): 可运行的 JavaScript 示例、密文模式选择、参数与常见错误
+- [Python 单文件解密器](./abracadabra_decrypt.py): 在 Python 环境解密已有密文，调用示例见集成指南第 6 节
+- [源码入口](https://github.com/SheepChef/Abracadabra/blob/main/src/javascript/main.js): 查看公开方法与调用流程
+- [TypeScript 类型声明](https://github.com/SheepChef/Abracadabra/blob/main/src/javascript/main.d.ts): 查看公开方法签名和配置接口
+- [完整许可证 (LICENSE.md)](https://github.com/SheepChef/Abracadabra/blob/main/LICENSE.md): AIPL-1.2 许可证全文
+- [第三方许可证清单 (THIRD_PARTY_LICENSES.md)](https://github.com/SheepChef/Abracadabra/blob/main/THIRD_PARTY_LICENSES.md): 静态打包第三方组件许可证声明
+
+## 快速入口与部署
+
+- [快速开始](/document/quick-start.html): 项目简介、在线 Demo、浏览器插件、Android 客户端与使用入口
+- [JavaScript 部署与完整 API](/document/js-deploy.html): npm 安装、ESM/UMD 引入、WenyanInput/OldInput/BearDecode/Output 与全部配置对象说明
+- [WebAssembly (CLI) 部署](/document/wasm-deploy.html): Javy WASM 模块的 WASI JSON 输入输出格式、wasmtime CLI 与 Python 调用示例
+- [前端页面和浏览器插件](/document/frontend-deploy.html): 静态页面托管与浏览器扩展部署方式
+- [功能对比](/document/comparison.html): 文言仿真、密文稀释与传统模式的能力对比
+- [密文兼容性](/document/compatibility.html): 历史版本密文与向后兼容性说明
+
+## 技术细节与算法原理
+
+- [压缩和校验](/document/luhn-compress.html): Unishox2 / GZIP (pako) 压缩策略与 Luhn 校验机制
+- [加密和混淆](/document/enc.html): AES-256-CTR、强 IV、PBKDF2、TOTP 盐、HMAC 签名与字节混淆原理
+- [灵活分段传输](/document/flexible.html): 字节级切片、MessageID 重组与 AONT 全有或全无转换机制
+- [字符映射](/document/character.html): Base64 到汉字字符表的映射设计
+- [文言文仿真](/document/wenyan.html): 散文、骈文、论说文言句式仿真机制
+- [密文稀释](/document/dilution.html): 基于古籍语料库的载荷率控制、古文/诗词文体选择与自定义语料加载
+
+## 使用指引与常见问题
+
+- [最佳操作实践](/document/best-practise.html): 不同安全等级场景下的参数选择建议
+- [常见问题和使用提示](/document/FAQ.html): 常见报错、密钥管理与兼容性问答
+
+## 仓库与在线资源
+
+- [GitHub 仓库](https://github.com/SheepChef/Abracadabra)
+- [官方网站](/)
+- [在线离线 Demo](https://abra.js.org)
+- [npm 包](https://www.npmjs.com/package/abracadabra-cn)
+
+## Optional
+
+- [全量纯文本手册 (llms-full.txt)](./llms-full.txt): 一次读取调用指南、官网核心文档和 TypeScript 类型声明
