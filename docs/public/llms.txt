@@ -1,4 +1,4 @@
-﻿# Abracadabra（魔曰） v3.8.0
+﻿# Abracadabra（魔曰） v3.8.2
 
 > Abracadabra（`abracadabra-cn`）是零运行时依赖的文本加密与古文仿真/稀释库，支持将文本或二进制数据通过 AES-256 及可选高级加密套件加密为文言文、古诗或宋词，提供 ESM / UMD / Javy WASM 产物。
 >

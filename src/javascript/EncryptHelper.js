@@ -185,7 +185,8 @@ function AES_256_CTR_HMAC_SHA256_D(
   Uint8attr,
   key,
   RandomBytes,
-  AdvancedEncObj
+  AdvancedEncObj,
+  InternalContext = null
 ) {
   //执行解密操作
 
@@ -264,12 +265,18 @@ function AES_256_CTR_HMAC_SHA256_D(
     let HMAC_HASH_B = hmac(sha256, KeyHash, Uint8attr);
 
     if (HMAC_HASH.byteLength != HMAC_HASH_B.byteLength) {
+      if (InternalContext) InternalContext.HMACStatus = "INVALID";
       throw new Error("Error Decrypting. HMAC Mismatch."); // HMAC不匹配，阻止进一步解密
     }
 
     if (!equalBytes(HMAC_HASH, HMAC_HASH_B)) {
+      if (InternalContext) InternalContext.HMACStatus = "INVALID";
       throw new Error("Error Decrypting. HMAC Mismatch."); // HMAC不匹配，阻止进一步解密
     }
+
+    if (InternalContext) InternalContext.HMACStatus = "VERIFIED";
+  } else if (InternalContext) {
+    InternalContext.HMACStatus = "NOT_USED";
   }
 
   let iv = ivArray;
@@ -333,9 +340,10 @@ export function Encrypt(
   return OriginalData;
 }
 
-export function Decrypt(Data, key, AdvancedEncObj = null) {
+export function Decrypt(Data, key, AdvancedEncObj = null, InternalContext = null) {
   //Data = Base64.toUint8Array(TempStr1);
   if (!AdvancedEncObj) {
+    if (InternalContext) InternalContext.HMACStatus = "NOT_USED";
     let RandomBytes = [null, null];
     RandomBytes[1] = Data.at(Data.byteLength - 1);
     RandomBytes[0] = Data.at(Data.byteLength - 2);
@@ -365,7 +373,13 @@ export function Decrypt(Data, key, AdvancedEncObj = null) {
 
       //取到两个字节的IV，然后对AES加密后的数据执行解密。
     }
-    Data = AES_256_CTR_HMAC_SHA256_D(Data, key, RandomBytes, AdvancedEncObj);
+    Data = AES_256_CTR_HMAC_SHA256_D(
+      Data,
+      key,
+      RandomBytes,
+      AdvancedEncObj,
+      InternalContext
+    );
 
     return Data;
   }

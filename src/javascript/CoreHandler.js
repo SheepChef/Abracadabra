@@ -254,6 +254,51 @@ export class FlexibleTransferDataObj {
   }
 }
 
+function CountCodePoints(Str) {
+  let Count = 0;
+  for (const _ of Str) Count++;
+  return Count;
+}
+
+function BuildPayloadStatistics(
+  InputByteLength,
+  OutputByteLength,
+  OutputCharacterCount,
+  PayloadCharacterCount
+) {
+  return {
+    InputByteLength: InputByteLength,
+    OutputByteLength: OutputByteLength,
+    OutputCharacterCount: OutputCharacterCount,
+    PayloadCharacterCount: PayloadCharacterCount,
+    PayloadRatio:
+      OutputCharacterCount === 0
+        ? null
+        : PayloadCharacterCount / OutputCharacterCount,
+    BitsPerCharacter:
+      OutputCharacterCount === 0
+        ? null
+        : (8 * InputByteLength) / OutputCharacterCount,
+    BitsPerPayloadCharacter:
+      PayloadCharacterCount === 0
+        ? null
+        : (8 * InputByteLength) / PayloadCharacterCount,
+    ExpansionRatio:
+      InputByteLength === 0 ? null : OutputByteLength / InputByteLength,
+  };
+}
+
+function IsSameEncryptionMetadata(A, B) {
+  return (
+    A.Advanced === B.Advanced &&
+    A.UseStrongIV === B.UseStrongIV &&
+    A.UsePBKDF2 === B.UsePBKDF2 &&
+    A.UseTOTP === B.UseTOTP &&
+    A.TOTPTimeStep === B.TOTPTimeStep &&
+    A.UseHMAC === B.UseHMAC
+  );
+}
+
 export class EncResultDataObj {
   /**
    * 魔曰 加密结果数据对象
@@ -262,10 +307,12 @@ export class EncResultDataObj {
    *
    * @param{string}StringData 字符串Data
    * @param{Uint8Array}BufferData 字节Data
+   * @param{object|null}PayloadStatistics 载荷统计信息
    */
-  constructor(StringData, BufferData) {
+  constructor(StringData, BufferData, PayloadStatistics = null) {
     this.StringData = StringData;
     this.BufferData = BufferData;
+    this.PayloadStatistics = PayloadStatistics;
   }
 }
 
@@ -277,10 +324,22 @@ export class DecResultDataObj {
    *
    * @param{string}StringData 字符串Data
    * @param{Uint8Array}BufferData 字节Data
+   * @param{object|null}Metadata 解密元数据
+   * @param{Array}Issues 分段诊断问题
+   * @param{object|null}PayloadStatistics 载荷统计信息
    */
-  constructor(StringData, BufferData) {
+  constructor(
+    StringData,
+    BufferData,
+    Metadata = null,
+    Issues = [],
+    PayloadStatistics = null
+  ) {
     this.StringData = StringData;
     this.BufferData = BufferData;
+    this.Metadata = Metadata;
+    this.Issues = Issues;
+    this.PayloadStatistics = PayloadStatistics;
   }
 }
 
@@ -330,6 +389,7 @@ export function Enc(
   //input.output Uint8Array
   let OriginalData = new Uint8Array();
   OriginalData = input.output;
+  const RawInputByteLength = OriginalData.byteLength;
 
   //如果灵活传输已经激活，则进入递归程序；并避免无限递归。
   if (
@@ -401,6 +461,9 @@ export function Enc(
       WenyanConfigObj?.DilutionConfig
     );
     let ResultArray = new Array(SlicedDataArray.length);
+    let TotalOutputByteLength = 0;
+    let TotalOutputCharacterCount = 0;
+    let TotalPayloadCharacterCount = 0;
     for (let i = 0; i < SlicedDataArray.length; i++) {
       const ClonedWenyanConfig = structuredClone({
         ...WenyanConfigObj,
@@ -414,8 +477,25 @@ export function Enc(
         structuredClone(RecursiveAdvancedEncObj),
         callback
       );
+      if (ResultArray[i].PayloadStatistics) {
+        TotalOutputByteLength +=
+          ResultArray[i].PayloadStatistics.OutputByteLength;
+        TotalOutputCharacterCount +=
+          ResultArray[i].PayloadStatistics.OutputCharacterCount;
+        TotalPayloadCharacterCount +=
+          ResultArray[i].PayloadStatistics.PayloadCharacterCount;
+      }
       RecursiveAdvancedEncObj.FlexibleTransfer.RecursionSeqNum++;
     }
+    Object.defineProperty(ResultArray, "PayloadStatistics", {
+      value: BuildPayloadStatistics(
+        RawInputByteLength,
+        TotalOutputByteLength,
+        TotalOutputCharacterCount,
+        TotalPayloadCharacterCount
+      ),
+      enumerable: false,
+    });
     return ResultArray;
   }
 
@@ -561,7 +641,112 @@ export function Enc(
     normalizeDilutionConfig(WenyanConfigObj.DilutionConfig)
   );
   let Encoder = new TextEncoder();
-  return new EncResultDataObj(Res, Encoder.encode(Res));
+  const PayloadCharacterCount = OriginStr.length;
+  const EncodedRes = Encoder.encode(Res);
+  const PayloadStatistics = BuildPayloadStatistics(
+    RawInputByteLength,
+    EncodedRes.byteLength,
+    CountCodePoints(Res),
+    PayloadCharacterCount
+  );
+  return new EncResultDataObj(Res, EncodedRes, PayloadStatistics);
+}
+
+function DecryptFlexibleGroup(Row, Key, TOTPEpoch, TOTPBaseKey, Callback) {
+  const ReceivedSerialNumbers = [];
+  const FailedSerialNumbers = [];
+  const Issues = [];
+  const SegmentBuffers = [];
+  const SegmentEncryptions = [];
+  const HMACStatuses = new Set();
+  let UseAONT = false;
+  let ErrorObj = null;
+  let HasInvalidHMAC = false;
+
+  for (const Segment of Row) {
+    ReceivedSerialNumbers.push(Segment.SerialNumber);
+    if (Segment.UseAONT) UseAONT = true;
+    const SegContext = { HMACStatus: null };
+    try {
+      const SegResult = Dec(
+        Segment,
+        Key,
+        TOTPEpoch,
+        TOTPBaseKey,
+        Callback,
+        SegContext
+      );
+      SegmentBuffers.push(SegResult.BufferData);
+      SegmentEncryptions.push(SegResult.Metadata?.Encryption ?? null);
+      HMACStatuses.add(SegResult.Metadata?.HMACStatus ?? null);
+    } catch (err) {
+      //错误处理只记录一个错误，诊断信息保留全部可恢复失败。
+      SegmentBuffers.push(new Uint8Array(0));
+      ErrorObj = err;
+      if (SegContext.HMACStatus === "INVALID") HasInvalidHMAC = true;
+      FailedSerialNumbers.push(Segment.SerialNumber);
+      Issues.push({
+        Code: "SEGMENT_FAILED",
+        SerialNumber: Segment.SerialNumber,
+      });
+    }
+  }
+
+  const TotalLength = SegmentBuffers.reduce((Sum, Arr) => Sum + Arr.length, 0);
+  let MergedBytes = new Uint8Array(TotalLength);
+  let Offset = 0;
+  for (const Buf of SegmentBuffers) {
+    MergedBytes.set(Buf, Offset);
+    Offset += Buf.length;
+  }
+
+  if (UseAONT) {
+    if (MergedBytes.byteLength > 1) {
+      MergedBytes = DeAONT(MergedBytes);
+    }
+    MergedBytes = Decompress(MergedBytes);
+  }
+
+  const HasFailedSegment = FailedSerialNumbers.length > 0;
+  const FirstEnc = SegmentEncryptions[0];
+  const GroupEncryption =
+    !HasFailedSegment &&
+    FirstEnc != null &&
+    SegmentEncryptions.every(
+      (EncMeta) =>
+        EncMeta != null && IsSameEncryptionMetadata(EncMeta, FirstEnc)
+    )
+      ? { ...FirstEnc }
+      : null;
+
+  let GroupHMACStatus = "PENDING";
+  if (HasInvalidHMAC) {
+    GroupHMACStatus = "INVALID";
+  } else if (!HasFailedSegment && HMACStatuses.size === 1) {
+    const [OnlyStatus] = HMACStatuses;
+    if (OnlyStatus === "VERIFIED" || OnlyStatus === "NOT_USED") {
+      GroupHMACStatus = OnlyStatus;
+    }
+  }
+
+  const Result = new DecResultDataObj(
+    Uint8ArrayTostring(MergedBytes),
+    MergedBytes,
+    {
+      ByteLength: MergedBytes.byteLength,
+      Encryption: GroupEncryption,
+      HMACStatus: GroupHMACStatus,
+      FlexibleTransfer: {
+        MessageID: Row[0].MessageID,
+        UseAONT: UseAONT,
+        ReceivedSerialNumbers: ReceivedSerialNumbers,
+        FailedSerialNumbers: FailedSerialNumbers,
+      },
+    },
+    Issues,
+    null
+  );
+  return { Result, ErrorObj };
 }
 
 export function Dec(
@@ -569,7 +754,8 @@ export function Dec(
   key,
   TOTPEpoch = null,
   TOTPBaseKey = null,
-  callback = null
+  callback = null,
+  InternalContext = null
 ) {
   //初始化
   //input.output Uint8Array
@@ -578,15 +764,21 @@ export function Dec(
   let WenyanSimulatorObj = new WenyanSimulator(key, callback);
   let OriginStr;
   let TempStr1;
+  const IsFlexibleSegment = input instanceof FlexibleTransferDataObj;
 
-  if (!(input instanceof FlexibleTransferDataObj)) {
+  if (!IsFlexibleSegment) {
     OriginStr = Uint8ArrayTostring(input.output);
   } else {
     OriginStr = input.DataInBase64;
   }
 
+  const CiphertextByteLength = !IsFlexibleSegment ? input.output.byteLength : 0;
+  const CiphertextCharCount = !IsFlexibleSegment
+    ? CountCodePoints(OriginStr)
+    : 0;
+
   //解映射
-  if (!(input instanceof FlexibleTransferDataObj)) {
+  if (!IsFlexibleSegment) {
     TempStr1 = WenyanSimulatorObj.deMap(OriginStr, key);
   } else {
     TempStr1 = OriginStr;
@@ -612,82 +804,17 @@ export function Dec(
       row.sort((a, b) => a.SerialNumber - b.SerialNumber);
     });
 
-    //对每一行的每个元素执行递归解密，然后执行拼接和AONT。
+    //对每一行的每个元素执行递归解密，同时按组累计诊断信息，然后执行拼接和AONT。
+    let MergedResultArray = new Array(ResultArray.length);
     for (let i = 0; i < ResultArray.length; i++) {
-      let AONT = false;
-      let ErrorObj = null;
-      for (let a = 0; a < ResultArray[i].length; a++) {
-        if (ResultArray[i][a].UseAONT) {
-          AONT = true;
-        }
-        try {
-          ResultArray[i][a] = Dec(
-            ResultArray[i][a],
-            key,
-            TOTPEpoch,
-            TOTPBaseKey,
-            callback
-          ).BufferData;
-        } catch (err) {
-          //错误处理只记录一个错误。
-          ResultArray[i][a] = [];
-          ErrorObj = err;
-          continue;
-        }
-      }
-      if (AONT) {
-        ResultArray[i].UseAONT = true;
-      }
-      if (ErrorObj != null) {
-        ResultArray[i].ErrorObj = ErrorObj;
-      }
-    }
-    //拼接每一行的数据
-
-    let MergedResultArray = ResultArray.map((row) => {
-      //计算当前行所有 Uint8Array 的总长度
-      const totalLength = row.reduce((sum, arr) => sum + arr.length, 0);
-
-      //创建一个拥有该总长度的全新 Uint8Array
-      const mergedArray = new Uint8Array(totalLength);
-
-      //遍历当前行的 Uint8Array，依次塞入新数组中
-      let offset = 0;
-      for (let i = 0; i < row.length; i++) {
-        mergedArray.set(row[i], offset); // 在指定的偏移量位置写入数据
-        offset += row[i].length; // 更新偏移量
-      }
-
-      if (row.UseAONT) {
-        mergedArray.UseAONT = true;
-      }
-      if (row.ErrorObj != null) {
-        mergedArray.ErrorObj = row.ErrorObj;
-      }
-
-      // 返回拼接好的 Uint8Array
-      return mergedArray;
-    });
-
-    for (let i = 0; i < MergedResultArray.length; i++) {
-      let ErrorObj = null;
-      if (MergedResultArray[i].ErrorObj) {
-        ErrorObj = MergedResultArray[i].ErrorObj;
-      }
-      //开始执行ANOT，以及最终处理
-      if (MergedResultArray[i].UseAONT) {
-        if (MergedResultArray[i].byteLength > 1) {
-          MergedResultArray[i] = DeAONT(MergedResultArray[i]);
-        }
-        //解压缩
-        MergedResultArray[i] = Decompress(MergedResultArray[i]);
-      }
-
-      //组装最终要传回去的对象
-      MergedResultArray[i] = new DecResultDataObj(
-        Uint8ArrayTostring(MergedResultArray[i]),
-        MergedResultArray[i]
+      const { Result, ErrorObj } = DecryptFlexibleGroup(
+        ResultArray[i],
+        key,
+        TOTPEpoch,
+        TOTPBaseKey,
+        callback
       );
+      MergedResultArray[i] = Result;
       if (ErrorObj != null) {
         MergedResultArray.ErrorObj = ErrorObj;
       }
@@ -697,6 +824,7 @@ export function Dec(
   }
 
   let TempStr2Int = new Uint8Array();
+  const PayloadCharacterCount = TempStr1.length;
 
   if (TempStr1.indexOf(ADVANCED_ENC_MAGIC) !== -1) {
     //检测高级加密标志
@@ -715,6 +843,8 @@ export function Dec(
     //检查Base64是否合法，如果不合法，那么就没有必要继续处理下去
     throw new Error("Error Decoding. Bad Input or Incorrect Key.");
   }
+  const DecryptContext = InternalContext || { HMACStatus: null };
+  let EncryptionMeta = null;
   try {
     //取到IV，然后对AES加密后的数据执行解密。
     TempStr2Int = Base64.toUint8Array(TempStr1);
@@ -732,18 +862,36 @@ export function Dec(
         TOTPEpoch === null ? Date.now() : TOTPEpoch,
         TOTPBaseKey === null ? key : TOTPBaseKey
       );
+      EncryptionMeta = {
+        Advanced: true,
+        UseStrongIV: Boolean(rawconfig.flags.b0),
+        UsePBKDF2: Boolean(rawconfig.flags.b2),
+        UseTOTP: Boolean(rawconfig.flags.b3),
+        TOTPTimeStep: rawconfig.flags.b3 ? rawconfig.size : null,
+        UseHMAC: Boolean(rawconfig.flags.b1),
+      };
 
       //解密
-      TempStr2Int = Decrypt(TempStr2Int.slice(0, -1), key, AdvancedEncObj);
+      TempStr2Int = Decrypt(
+        TempStr2Int.slice(0, -1),
+        key,
+        AdvancedEncObj,
+        DecryptContext
+      );
     } else {
-      TempStr2Int = Decrypt(TempStr2Int, key, AdvancedEncObj);
+      EncryptionMeta = {
+        Advanced: false,
+        UseStrongIV: false,
+        UsePBKDF2: false,
+        UseTOTP: false,
+        TOTPTimeStep: null,
+        UseHMAC: false,
+      };
+      TempStr2Int = Decrypt(TempStr2Int, key, AdvancedEncObj, DecryptContext);
     }
 
     //解压缩，仅在传入的不是FlexibleDataObj时候，或者ANOT未开启的时候，才允许执行。
-    if (
-      !(input instanceof FlexibleTransferDataObj) ||
-      (input instanceof FlexibleTransferDataObj && !input.UseAONT)
-    ) {
+    if (!IsFlexibleSegment || !input.UseAONT) {
       TempStr2Int = Decompress(TempStr2Int);
     }
   } catch (err) {
@@ -767,13 +915,34 @@ export function Dec(
   }
 
   //到此，TempStr2Int 就是解密的结果，也就是原始数据(UINT8Array)。
-  let Res = new Object();
+  const HMACStatus =
+    DecryptContext.HMACStatus === "VERIFIED"
+      ? "VERIFIED"
+      : DecryptContext.HMACStatus === "NOT_USED"
+      ? "NOT_USED"
+      : "PENDING";
+  const Metadata = {
+    ByteLength: TempStr2Int.byteLength,
+    Encryption: EncryptionMeta,
+    HMACStatus: HMACStatus,
+    FlexibleTransfer: null,
+  };
+  const PayloadStatistics = !IsFlexibleSegment
+    ? BuildPayloadStatistics(
+        TempStr2Int.byteLength,
+        CiphertextByteLength,
+        CiphertextCharCount,
+        PayloadCharacterCount
+      )
+    : null;
 
-  //组装一个对象，同时返回两种类型的解密结果。
-  Res.output = Uint8ArrayTostring(TempStr2Int);
-  Res.output_B = TempStr2Int;
-
-  return new DecResultDataObj(Uint8ArrayTostring(TempStr2Int), TempStr2Int);
+  return new DecResultDataObj(
+    Uint8ArrayTostring(TempStr2Int),
+    TempStr2Int,
+    Metadata,
+    [],
+    PayloadStatistics
+  );
 }
 
 export function Enc_OLD(input, key, q) {

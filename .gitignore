@@ -8,7 +8,9 @@ abracadabra_linux_armv7
 abracadabra_linux_armv8
 test.html
 .prettierignore
+dist-javy
 dist
+test-types
 demo.zip
 text.html
 coverage
@@ -24,3 +26,5 @@ Agent_guideline.txt
 /src/generated
 dilution.manual.test.js
 __pycache__
+dilution-hotspots*
+experiment*

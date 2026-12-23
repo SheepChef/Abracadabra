@@ -27,6 +27,7 @@
  *
  */
 
+import structuredClone from "@ungap/structured-clone";
 import * as Core from "./CoreHandler.js";
 import { DilutionCorpus } from "./ChineseDilutionHelper.js";
 import { preCheck_OLD, PreCheckResult, stringToUint8Array } from "./Misc.js";
@@ -53,6 +54,44 @@ export class Abracadabra {
   #output = ""; //输出类型，可以是 UINT8 或者 TEXT
 
   #res = null; // 输出的结果
+  #LastOperation = null;
+  #LastFormat = null;
+  #HasValidDetailedResult = false;
+
+  #CommitResult(Result, Operation, Format) {
+    this.#res = Result;
+    this.#LastOperation = Operation;
+    this.#LastFormat = Format;
+    this.#HasValidDetailedResult = true;
+  }
+
+  #SelectSingleData(Item, CloneBinary = false) {
+    if (typeof Item === "object" && Item !== null) {
+      if (
+        Item instanceof Core.DecResultDataObj ||
+        Item instanceof Core.EncResultDataObj
+      ) {
+        if (this.#output == Abracadabra.TEXT) {
+          return Item.StringData;
+        }
+        return CloneBinary ? Uint8Array.from(Item.BufferData) : Item.BufferData;
+      }
+      if (this.#output == Abracadabra.TEXT) {
+        return Item.output;
+      }
+      if (Item.output_B != null) {
+        return CloneBinary ? Uint8Array.from(Item.output_B) : Item.output_B;
+      }
+      return new TextEncoder().encode(Item.output);
+    }
+    if (typeof Item === "string") {
+      if (this.#output == Abracadabra.TEXT) {
+        return Item;
+      }
+      return new TextEncoder().encode(Item);
+    }
+    return undefined;
+  }
 
   /**
    * Abracadabra 魔曰加密
@@ -103,7 +142,8 @@ export class Abracadabra {
     AdvancedEncObj = new Core.AdvancedEncConfig(),
     callback = null
   ) {
-    //开始处理
+    // 失败时保留旧 #res 以维持旧 Output() 行为，仅失效详细输出。
+    this.#HasValidDetailedResult = false;
     if (this.#input == Abracadabra.UINT8) {
       //如果指定输入类型是UINT8
       if (Object.prototype.toString.call(input) != "[object Uint8Array]") {
@@ -112,23 +152,25 @@ export class Abracadabra {
       if (mode == Abracadabra.ENCRYPT) {
         let Nextinput = new Object();
         Nextinput.output = input;
-        this.#res = Core.Enc(
+        const Res = Core.Enc(
           Nextinput,
           key,
           WenyanConfigObj,
           AdvancedEncObj,
           callback
         );
+        this.#CommitResult(Res, Abracadabra.ENCRYPT, "WENYAN");
       } else if (mode == Abracadabra.DECRYPT) {
         let Nextinput = new Object();
         Nextinput.output = input;
-        this.#res = Core.Dec(
+        const Res = Core.Dec(
           Nextinput,
           key,
           AdvancedEncObj.TOTPEpoch,
           AdvancedEncObj.TOTPBaseKey,
           callback
         );
+        this.#CommitResult(Res, Abracadabra.DECRYPT, "WENYAN");
       }
       return 0;
     } else if (this.#input == Abracadabra.TEXT) {
@@ -139,21 +181,23 @@ export class Abracadabra {
       let Nextinput = new Object();
       Nextinput.output = stringToUint8Array(input);
       if (mode == Abracadabra.ENCRYPT) {
-        this.#res = Core.Enc(
+        const Res = Core.Enc(
           Nextinput,
           key,
           WenyanConfigObj,
           AdvancedEncObj,
           callback
         );
+        this.#CommitResult(Res, Abracadabra.ENCRYPT, "WENYAN");
       } else if (mode == Abracadabra.DECRYPT) {
-        this.#res = Core.Dec(
+        const Res = Core.Dec(
           Nextinput,
           key,
           AdvancedEncObj.TOTPEpoch,
           AdvancedEncObj.TOTPBaseKey,
           callback
         );
+        this.#CommitResult(Res, Abracadabra.DECRYPT, "WENYAN");
       }
       return 0;
     }
@@ -169,6 +213,7 @@ export class Abracadabra {
    * @param{bool}q 指定是否在加密后省略标志位，默认 false/不省略;
    */
   OldInput(input, mode, key = "ABRACADABRA", q = false) {
+    this.#HasValidDetailedResult = false;
     if (this.#input == Abracadabra.UINT8) {
       //如果指定输入类型是UINT8
       if (Object.prototype.toString.call(input) != "[object Uint8Array]") {
@@ -196,14 +241,17 @@ export class Abracadabra {
         ) {
           //如果是加密的字符串且没有强制指定要再次加密，或者强制执行解密,自动执行解密
           //如果是加密的字符串,指定AUTO在此处会自动解密
-          this.#res = Core.Dec_OLD(preCheckRes, key);
+          const Res = Core.Dec_OLD(preCheckRes, key);
+          this.#CommitResult(Res, Abracadabra.DECRYPT, "OLD");
         } else {
-          this.#res = Core.Enc_OLD(preCheckRes, key, q); //在字符串可解码的情况下，加密时不采用文件模式
+          const Res = Core.Enc_OLD(preCheckRes, key, q); //在字符串可解码的情况下，加密时不采用文件模式
+          this.#CommitResult(Res, Abracadabra.ENCRYPT, "OLD");
         }
       } else {
         //如果给定的数据不可预检(不可能是密文，此时强制解密无效)，直接对数据传递给加密函数
         preCheckRes = new PreCheckResult(input, true);
-        this.#res = Core.Enc_OLD(preCheckRes, key, q);
+        const Res = Core.Enc_OLD(preCheckRes, key, q);
+        this.#CommitResult(Res, Abracadabra.ENCRYPT, "OLD");
       }
     } else if (this.#input == Abracadabra.TEXT) {
       //如果指定输入类型是TEXT
@@ -217,9 +265,11 @@ export class Abracadabra {
       ) {
         //如果是加密的字符串且没有强制指定要再次加密，或者强制执行解密,自动执行解密
         //如果是加密的字符串,指定AUTO在此处会自动解密
-        this.#res = Core.Dec_OLD(preCheckRes, key);
+        const Res = Core.Dec_OLD(preCheckRes, key);
+        this.#CommitResult(Res, Abracadabra.DECRYPT, "OLD");
       } else {
-        this.#res = Core.Enc_OLD(preCheckRes, key, q); //在字符串可解码的情况下，加密时不采用文件模式
+        const Res = Core.Enc_OLD(preCheckRes, key, q); //在字符串可解码的情况下，加密时不采用文件模式
+        this.#CommitResult(Res, Abracadabra.ENCRYPT, "OLD");
       }
     }
     return 0;
@@ -235,78 +285,85 @@ export class Abracadabra {
    */
 
   BearDecode(input) {
-    this.#res = { output: decryptXiongyueSync(input) };
+    this.#HasValidDetailedResult = false;
+    const Decoded = decryptXiongyueSync(input);
+    this.#CommitResult({ output: Decoded }, Abracadabra.DECRYPT, "BEAR");
     return 0;
   }
 
   /**
    * 魔曰 获取加密/解密后的结果
+   *
+   * @param{object} [Options] 输出选项配置，仅 Detailed === true 时返回详细结果。
    */
-  Output() {
+  Output(Options = undefined) {
+    const IsDetailed =
+      Options != null && typeof Options === "object" && Options.Detailed === true;
     if (this.#res == null) {
       throw new Error("Null Output, please input some data at first.");
     }
-    if (typeof this.#res == "object") {
-      if (
-        this.#res instanceof Core.DecResultDataObj ||
-        this.#res instanceof Core.EncResultDataObj
-      ) {
-        //加密和解密结果
-        if (this.#output == Abracadabra.TEXT) {
-          return this.#res.StringData;
-        } else {
-          return this.#res.BufferData;
-        }
-      } else if (Array.isArray(this.#res)) {
-        if (
-          this.#res[0] instanceof Core.DecResultDataObj ||
-          this.#res[0] instanceof Core.EncResultDataObj
-        ) {
-          if (this.#output == Abracadabra.TEXT) {
-            let OutputResult = this.#res.map((item) => item.StringData);
-            if (this.#res.ErrorObj) {
-              OutputResult.ErrorObj = this.#res.ErrorObj;
-            }
-            return OutputResult;
-          } else {
-            let OutputResult = this.#res.map((item) => item.BufferData);
-            if (this.#res.ErrorObj) {
-              OutputResult.ErrorObj = this.#res.ErrorObj;
-            }
-            return OutputResult;
-          }
-        }
+    if (IsDetailed) {
+      if (!this.#HasValidDetailedResult) {
+        throw new Error(
+          "No valid result available. The last operation failed or did not complete."
+        );
       }
+      const IsWenyan = this.#LastFormat === "WENYAN";
+      const IsWenyanDecrypt =
+        IsWenyan && this.#LastOperation === Abracadabra.DECRYPT;
+      const IsWenyanEncrypt =
+        IsWenyan && this.#LastOperation === Abracadabra.ENCRYPT;
+      const IsArray = Array.isArray(this.#res);
+      const RawItems = IsArray ? this.#res : [this.#res];
 
-      if (this.#output == Abracadabra.TEXT && !Array.isArray(this.#res)) {
-        //解密结果
-        return this.#res.output; //要输出字符串，那么直接输出字符串，解密总会有字符串
-      } else if (!Array.isArray(this.#res)) {
-        //如果要输出UINT8
-        if (this.#res.output_B != null) {
-          //如果有现成的可用，直接输出现成的。
-          return this.#res.output_B;
-        } else {
-          //如果没有现成的，那么就要转换一下再输出
-          const encoder = new TextEncoder();
-          const encodedData = encoder.encode(this.#res.output);
+      const Items = RawItems.map((Item) => ({
+        Data: this.#SelectSingleData(Item, true),
+        Metadata:
+          IsWenyanDecrypt && Item.Metadata != null
+            ? structuredClone(Item.Metadata)
+            : null,
+        PayloadStatistics:
+          IsWenyan && Item.PayloadStatistics != null
+            ? structuredClone(Item.PayloadStatistics)
+            : null,
+        Issues:
+          IsWenyanDecrypt && Array.isArray(Item.Issues)
+            ? structuredClone(Item.Issues)
+            : [],
+      }));
 
-          return encodedData;
-        }
-      }
-    } else if (typeof this.#res == "string") {
-      //如果是字符串类型，那么就是加密结果
-      if (this.#output == Abracadabra.TEXT) {
-        return this.#res; //要输出字符串，那么直接输出字符串，解密总会有字符串
-      } else {
-        //如果要输出UINT8
-        //没有现成的，那么就要转换一下再输出
-        const encoder = new TextEncoder();
-        const encodedData = encoder.encode(this.#res);
-        return encodedData;
-      }
+      const TopStats = IsArray
+        ? IsWenyanEncrypt
+          ? this.#res.PayloadStatistics
+          : null
+        : IsWenyan
+          ? this.#res.PayloadStatistics
+          : null;
+
+      return {
+        Operation: this.#LastOperation,
+        Format: this.#LastFormat,
+        Items: Items,
+        PayloadStatistics: TopStats != null ? structuredClone(TopStats) : null,
+      };
     }
-    return undefined;
+
+    if (Array.isArray(this.#res)) {
+      if (
+        this.#res[0] instanceof Core.DecResultDataObj ||
+        this.#res[0] instanceof Core.EncResultDataObj
+      ) {
+        let OutputResult = this.#res.map((Item) =>
+          this.#SelectSingleData(Item, false)
+        );
+        if (this.#res.ErrorObj) {
+          OutputResult.ErrorObj = this.#res.ErrorObj;
+        }
+        return OutputResult;
+      }
+      return undefined;
+    }
+    return this.#SelectSingleData(this.#res, false);
   }
 
   /**

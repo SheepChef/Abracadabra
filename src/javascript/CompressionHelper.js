@@ -15,6 +15,7 @@ import pako from "pako";
 import { Inflate } from "pako";
 
 import { Uint8ArrayTostring } from "./Misc.js";
+import { equalBytes } from "@noble/ciphers/utils.js";
 
 const CHINESE_WEBPAN_LIB = [
   "https://",
@@ -371,7 +372,8 @@ function UNISHOX_DECOMPRESS(Data) {
   if (
     lastElement != 255 ||
     secondLastElement < 243 ||
-    secondLastElement > 255
+    secondLastElement > 255 ||
+    Data.byteLength < 3 //小于三字节的输入数据不可能经过Unishox压缩。
   ) {
     return Data;
   }
@@ -525,8 +527,24 @@ function UNISHOX_DECOMPRESS(Data) {
         Unishox.USX_TEMPLATES
       );
       break;
+    default:
+      return Data;
   }
   let ResStrCharArray = DecompressedStrCharArray.subarray(0, Outlen);
+
+  //两个校验。
+  if (Outlen <= NewData.byteLength || Outlen > 1024) {
+    //长度校验，如果不通过则返回原始数据
+    return Data;
+  }
+  //往返校验，解压之后再压缩，如果压缩不成原始数据，则返回原始数据。
+  if (libmark >= 243 && libmark <= 255) {
+    let CheckResStrCharArray = UNISHOX_COMPRESS(ResStrCharArray);
+    if (!equalBytes(CheckResStrCharArray, Data)) {
+      return Data;
+    }
+  }
+
   return ResStrCharArray;
 }
 

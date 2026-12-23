@@ -202,19 +202,118 @@ import { Abracadabra } from "abracadabra-cn";
 
 let Abra = new Abracadabra(); //不附带参数，
 
-Abra.OldInput(input, mode, key, q);
+Abra.WenyanInput(input, mode, key);
 
 let Result = Abra.Output(); //获取输出
+let Detail = Abra.Output({ Detailed: true }); //获取详细输出
 ```
 
-在调用 `Output()` 之前，你需要至少调用过一次 `WenyanInput()` 或者 `OldInput()`，否则将会抛出错误。
+在调用 `Output()` 之前，你需要至少调用过一次 `WenyanInput()`、`OldInput()` 或 `BearDecode()`，否则将会抛出错误。
 
-调用 `Output()` 将获得此前输入的处理结果：
+不传入参数时，调用 `Output()` 将直接返回此前输入的处理结果：
 
 - **普通加/解密模式**：其返回类型为单条 `String` 或 `Uint8Array`，取决于实例初始化时指定的输出类型。
 - **开启灵活分段传输时**：
   - **加密时**：`Output()` 会返回一个密文段数组(`String[]` 或 `Uint8Array[]`)，数组中的每个元素对应一个被切片并独立加密后的密文段落。
   - **解密时**：`Output()` 会返回一个已解码的消息数组(`String[]` 或 `Uint8Array[]`)。需要注意的是，数组的每个元素代表一封**完整重组后**的独立消息(按 `MessageID` 归类并按序号排序还原后的完整明文)，而非密文中的单个切片段落。只有当输入的密文中混合了属于不同 `MessageID` 的切片时，数组中才会包含多个解密结果。
+
+自 `V3.8.2` 版本起，如果你需要同时读取解密元数据或统计信息，可以在调用时传入 `{ Detailed: true }`。
+
+传入其他参数，或 `Detailed` 不为 `true` 时，仍按上述默认方式返回。
+
+::: tip 兼容性提示
+
+如果在 `V3.8.2` 之前的版本 (`V3.8.0` 及之前) 传入 `{ Detailed: true }`，将会有兼容性行为。
+
+若是纯 JavaScript 执行环境，此时执行器将无视此参数，并按照此前的行为执行。
+
+如果你正使用 TypeScript 编译器编译，那么会抛出编译时错误，但你可以忽略错误并强行编译。
+
+本项目正逐步用更详细的返回值代替原有的简单返回值，目前处于过渡阶段。建议你迁移到更详细的返回值，在未来，旧的返回值结构可能被淘汰。
+
+:::
+
+```javascript
+export interface DetailedOutput<T> {
+  /** 本次实际执行的操作 */
+  Operation: "ENCRYPT" | "DECRYPT";
+  /** 本次实际使用的格式 */
+  Format: "WENYAN" | "OLD" | "BEAR";
+  /** 输出结果列表，顺序与默认输出一致 */
+  Items: DetailedOutputItem<T>[];
+  /** 顶层载荷统计；现代文言单段加/解密与分段加密时有值，其余为 null */
+  PayloadStatistics: PayloadStatistics | null;
+}
+
+export interface DetailedOutputItem<T> {
+  /** 单条结果数据，类型为 String 或 Uint8Array */
+  Data: T;
+  /** 解密元数据，仅现代文言解密时有值，其余为 null */
+  Metadata: DecryptionMetadata | null;
+  /** 单项载荷统计，仅现代文言单段加/解密与分段加密时有值，其余为 null */
+  PayloadStatistics: PayloadStatistics | null;
+  /** 分段解密中出现错误的分段序号列表，其余场景为空数组 */
+  Issues: Array<{ Code: "SEGMENT_FAILED", SerialNumber: number }>;
+}
+
+export interface DecryptionMetadata {
+  /** 明文的原始字节长度 */
+  ByteLength: number;
+  /** 从密文解析出的加密配置；分段解密存在不一致或失败片段时为 null */
+  Encryption: {
+    Advanced: boolean,
+    UseStrongIV: boolean,
+    UsePBKDF2: boolean,
+    UseTOTP: boolean,
+    TOTPTimeStep: number | null,
+    UseHMAC: boolean,
+  } | null;
+  /** HMAC 校验状态 */
+  HMACStatus: "VERIFIED" | "NOT_USED" | "INVALID" | "PENDING";
+  /** 灵活分段传输信息，未分段时为 null */
+  FlexibleTransfer: {
+    MessageID: number,
+    UseAONT: boolean,
+    ReceivedSerialNumbers: number[],
+    FailedSerialNumbers: number[],
+  } | null;
+}
+
+export interface PayloadStatistics {
+  /** 明文字节数 */
+  InputByteLength: number;
+  /** 密文字节数 */
+  OutputByteLength: number;
+  /** 密文字符数 */
+  OutputCharacterCount: number;
+  /** 载荷字符数 */
+  PayloadCharacterCount: number;
+  /** 载荷率，字符数为 0 时为 null */
+  PayloadRatio: number | null;
+  /** 每字符承载的明文比特数，字符数为 0 时为 null */
+  BitsPerCharacter: number | null;
+  /** 每载荷字符承载的明文比特数，载荷字符数为 0 时为 null */
+  BitsPerPayloadCharacter: number | null;
+  /** 密文相对明文的字节膨胀率，明文为空时为 null */
+  ExpansionRatio: number | null;
+}
+```
+
+`Operation` 和 `Format` 会记录本次实际执行的操作与格式。在 `OldInput()` 的 `AUTO` 模式下，`Operation` 会跟随实际进入的加密或解密分支。
+
+`Items` 始终是一个数组。单条结果对应单元素数组，分段加密和分段解密则对应多元素数组。
+
+详细输出返回的所有对象和二进制 `Data` 都是独立副本，修改它们不会影响后续再次调用 `Output()`。
+
+`PayloadStatistics` 在加密和解密时均以明文计入 `InputByteLength`，以密文计入 `OutputByteLength`。分段加密时，每项记录各切片的统计，顶层则按原始输入字节数与各切片输出之和汇总。
+
+::: warning 注意
+
+`HMACStatus` 只有在为 `"VERIFIED"` 时才代表通过了 HMAC 校验，`"PENDING"` 和 `"INVALID"` 都不能当作校验通过。
+
+如果最近一次输入调用失败，`Output({ Detailed: true })` 会直接抛出错误，不再返回上次残留的结果。默认不带参数的 `Output()` 仍保持原有行为。
+
+:::
 
 ---
 

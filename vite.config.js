@@ -6,6 +6,23 @@ import path from "path";
 let outDir = "";
 let configStore;
 
+const target = {
+  main: {
+    entry: "./src/javascript/main.js",
+    name: "abracadabra-cn",
+    fileName: "abracadabra-cn",
+  },
+  wasm: {
+    entry: "./javy-wrapper.js",
+    name: "abracadabra-cn-javy",
+    fileName: "abracadabra-cn-javy",
+    outDir: "dist-javy",
+  },
+};
+
+const targetName = process.env.BUILD_TARGET || "main";
+const current = target[targetName] || target["main"];
+
 export default defineConfig({
   // 配置选项
   test: {
@@ -13,7 +30,7 @@ export default defineConfig({
       exclude: [
         "vite.config.js",
         "dist",
-        "JavyInputAppendix.js",
+        "javy-wrapper.js",
         "src/javascript/unishox2.js",
         "src/javascript/CSPRNGHelper.js",
         "src/javascript/otplib.d.ts",
@@ -25,13 +42,13 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "dist", // 将打包后的文件输出到 dist 目录
+    outDir: current.outDir, // 将打包后的文件输出到 dist 目录
     minify: true,
     sourcemap: true,
     lib: {
-      entry: "./src/javascript/main.js",
-      name: "abracadabra-cn",
-      fileName: "abracadabra-cn",
+      entry: current.entry,
+      name: current.name,
+      fileName: current.fileName,
     },
     rollupOptions: {
       external: ["crypto"],
@@ -46,44 +63,20 @@ export default defineConfig({
         outDir = path.resolve(config.root, config.build.outDir);
         configStore = config;
       },
-      async writeBundle() {
-        const AppendContentPath = path.join(
-          configStore.root,
-          "JavyInputAppendix.js"
-        );
-        const appendContent = fs.readFileSync(AppendContentPath, "utf8");
-
-        const TargetContentPath = path.join(outDir, "abracadabra-cn.js");
-        let TargetContent = fs.readFileSync(TargetContentPath, "utf8");
-
-        // 利用正则，修改库的 export，将其转为全局变量挂载
-        const exportRegex =
-          /export\s*\{\s*([a-zA-Z0-9_$]+)\s+as\s+Abracadabra\s*\};?/;
-
-        if (exportRegex.test(TargetContent)) {
-          // 将其替换为 globalThis.Abracadabra = XXX;
-          TargetContent = TargetContent.replace(
-            exportRegex,
-            (match, internalName) => {
-              return `globalThis.Abracadabra = ${internalName}; ${match}`;
-            }
-          );
-        }
-
-        // 组合内容
-        const cleanedContent = `${TargetContent}\n${appendContent}`;
-
-        // 创建无任何注释的全新文件
-        const newFilePath = path.join(outDir, "abracadabra-cn-javy.js");
-        fs.writeFileSync(newFilePath, cleanedContent);
-
+      async closeBundle() {
         // 复制 TypeScript 声明文件到输出目录
-        const dtsSourcePath = path.join(
-          configStore.root,
-          "src/javascript/main.d.ts"
-        );
-        const dtsTargetPath = path.join(outDir, "abracadabra-cn.d.ts");
-        fs.copyFileSync(dtsSourcePath, dtsTargetPath);
+        if (current === target.main) {
+          const dtsSourcePath = path.join(
+            configStore.root,
+            "src/javascript/main.d.ts"
+          );
+          const dtsTargetPath = path.join(outDir, "abracadabra-cn.d.ts");
+          fs.copyFileSync(dtsSourcePath, dtsTargetPath);
+        } else {
+          fs.mkdirSync(path.join(configStore.root, "dist"), {
+            recursive: true,
+          });
+        }
       },
     },
   ],
