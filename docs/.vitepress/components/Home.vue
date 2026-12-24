@@ -332,9 +332,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .abra-home {
-  --purple: #c68cff;
-  --mint: #98dbc5;
-  --peach: #edb597;
+  --purple: #c5a2ef;
+  --mint: #b0b8ef;
+  --peach: #d9c3f2;
   --accent: var(--purple);
   --surface: #202025;
   --line: #ffffff12;
@@ -416,7 +416,7 @@ onBeforeUnmount(() => {
 
 .demo-intro>p {
   font-size: 14px;
-  color: #9e93a8;
+  color: #aaa8b2;
   padding-bottom: 4px;
 }
 
@@ -426,7 +426,7 @@ onBeforeUnmount(() => {
   margin: auto;
   padding: 4px 4px 0;
   border-radius: 13px;
-  background: #202026;
+  background: #232327;
   box-shadow:
     inset 0 0 0 1px #ffffff16,
     0 12px 32px #0000002e;
@@ -475,7 +475,7 @@ onBeforeUnmount(() => {
   z-index: 1;
   padding: 5px 15px;
   border-radius: 5px;
-  color: #9593a3;
+  color: #aaa8b2;
   font-size: 12px;
   white-space: nowrap;
   background: transparent;
@@ -492,7 +492,7 @@ onBeforeUnmount(() => {
 
 .stage-core {
   border-radius: 9px;
-  background: #17171c;
+  background: #19191d;
   box-shadow:
     inset 0 0 0 1px #ffffff0e,
     0 1px 2px #0003;
@@ -503,7 +503,7 @@ onBeforeUnmount(() => {
   gap: 7px;
   align-items: center;
   font-size: 11px !important;
-  color: #9b98a8;
+  color: #aaa8b2;
   background: none;
   padding: 8px 0;
   white-space: nowrap;
@@ -539,7 +539,7 @@ onBeforeUnmount(() => {
 }
 
 .message-line label {
-  color: #8e8b9c;
+  color: #aaa8b2;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -550,7 +550,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 3px;
   background: none;
-  color: #d2cfe0;
+  color: #e4e3ea;
   font-size: 13px;
   padding: 5px 0;
 }
@@ -561,7 +561,7 @@ onBeforeUnmount(() => {
 
 .sample-button {
   padding: 5px;
-  color: #84818e;
+  color: #aaa8b2;
   background: none;
   display: flex;
   align-items: center;
@@ -587,11 +587,11 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   padding: 6px 11px;
-  background: #ffffff07;
+  background: #232327;
   border: 1px solid #ffffff12;
   border-radius: 5px;
   white-space: nowrap;
-  color: #c5c2d3;
+  color: #e2e1e8;
   font-size: 11px !important;
   transition:
     color 0.2s,
@@ -660,7 +660,7 @@ onBeforeUnmount(() => {
   font-size: 19px;
   line-height: 1.95;
   letter-spacing: 1.2px;
-  color: #b4afbf;
+  color: #b5b4bc;
   overflow-wrap: anywhere;
   max-height: 155px;
   overflow: auto;
@@ -678,15 +678,15 @@ onBeforeUnmount(() => {
 }
 
 .payload.tone-0 {
-  color: #c68cff;
+  color: #c5a2ef;
 }
 
 .payload.tone-1 {
-  color: #98dbc5;
+  color: #b0b8ef;
 }
 
 .payload.tone-2 {
-  color: #edb597;
+  color: #d9c3f2;
 }
 
 .is-revealed .cipher-text {
@@ -730,7 +730,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #938e9e;
+  color: #aaa8b2;
   font-size: 11px;
 }
 
@@ -740,7 +740,7 @@ onBeforeUnmount(() => {
 }
 
 .char-count {
-  color: #827e8e;
+  color: #aaa8b2;
   font-variant-numeric: tabular-nums;
 }
 
@@ -758,7 +758,7 @@ onBeforeUnmount(() => {
 }
 
 .copy-button {
-  color: #9c97aa;
+  color: #c2c1ca;
 }
 
 .copy-button:hover {
@@ -807,11 +807,11 @@ onBeforeUnmount(() => {
   margin: 14px auto 0;
   max-width: 880px;
   font-size: 12px;
-  color: #9e93a9;
+  color: #aaa8b2;
 }
 
 .dilution-jump {
-  color: #c9a6ea;
+  color: #c5a2ef;
   text-decoration: none;
   font-size: 12px;
   transition: color 0.2s;
@@ -1060,7 +1060,7 @@ onBeforeUnmount(() => {
   }
 
   .writing.is-unlocked .margin-line {
-    background: #c68cff55;
+    background: #c5a2ef55;
   }
 }
 

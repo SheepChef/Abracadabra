@@ -86,7 +86,7 @@ defineProps({
 }
 
 .banner-kicker svg {
-  stroke: #c68cff;
+  stroke: #c5a2ef;
   fill: none;
   stroke-width: 1.3;
   width: 14px;
@@ -122,12 +122,12 @@ defineProps({
 }
 
 .banner-ink {
-  color: #c68cff;
+  color: #c5a2ef;
 }
 
 .banner-description {
   font-size: 14px;
-  color: #b0a6b9;
+  color: #bbb9c2;
   line-height: 1.85;
   margin-top: 22px;
 }

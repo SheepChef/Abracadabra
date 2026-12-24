@@ -362,7 +362,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid #ffffff12;
   background: radial-gradient(
     ellipse 62% 60% at 76% 48%,
-    #c68cff0d 0%,
+    #c5a2ef0d 0%,
     transparent 72%
   );
 }
@@ -371,7 +371,7 @@ onBeforeUnmount(() => {
   margin-left: 2px;
   display: block;
   font-size: 11px;
-  color: #c68cff;
+  color: #aaa8b2;
   letter-spacing: 1.2px;
   margin-bottom: 14px;
 }
@@ -388,13 +388,13 @@ onBeforeUnmount(() => {
 }
 
 .dilution-copy h2 > span {
-  color: #b7a8c7;
+  color: #bdb6c9;
 }
 
 .dilution-copy > p {
   font-size: 14px;
   line-height: 1.95;
-  color: #a69fae;
+  color: #b6b4bd;
   margin-top: 12px;
   text-wrap: pretty;
 }
@@ -404,7 +404,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   font-size: 13px;
-  color: #cba5e9;
+  color: #c5a2ef;
   margin-top: 24px;
   text-decoration: none;
 }
@@ -415,10 +415,10 @@ onBeforeUnmount(() => {
 
 .dilution-demo {
   min-width: 0;
-  background: #202026;
+  background: #232327;
   border-radius: 13px;
   padding: 4px;
-  box-shadow: inset 0 0 0 1px #c68cff26, 0 14px 36px #00000036;
+  box-shadow: inset 0 0 0 1px #c5a2ef26, 0 14px 36px #00000036;
   overflow: hidden;
 }
 
@@ -440,8 +440,8 @@ onBeforeUnmount(() => {
   left: 2px;
   width: calc((100% - 4px) / var(--n, 4));
   border-radius: 5px;
-  background: #c68cff1f;
-  box-shadow: inset 0 0 0 1px #c68cff38, 0 1px 2px #0005;
+  background: #c5a2ef1f;
+  box-shadow: inset 0 0 0 1px #c5a2ef38, 0 1px 2px #0005;
   transform: translateX(calc(var(--i, 0) * 100%));
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
@@ -452,7 +452,7 @@ onBeforeUnmount(() => {
   z-index: 1;
   background: none;
   padding: 7px 5px;
-  color: #9687a3;
+  color: #aaa8b2;
   font: 12px var(--vp-font-family-base);
   border-radius: 5px;
   cursor: pointer;
@@ -460,11 +460,11 @@ onBeforeUnmount(() => {
 }
 
 .dilution-styles button[aria-pressed="true"] {
-  color: #e2c6fa;
+  color: #f0e4ff;
 }
 
 .dilution-stage {
-  background: #17171c;
+  background: #19191d;
   border-radius: 9px;
   padding: 2px 15px 15px;
   box-shadow: inset 0 0 0 1px #ffffff0e, 0 1px 2px #0003;
@@ -479,7 +479,7 @@ onBeforeUnmount(() => {
   padding: 11px 0;
   border-bottom: 1px solid #ffffff0d;
   font-size: 11px;
-  color: #9886a5;
+  color: #aaa8b2;
 }
 
 .density-control {
@@ -501,7 +501,7 @@ onBeforeUnmount(() => {
   background: none;
   padding: 4px 8px;
   border-radius: 3px;
-  color: #9481a1;
+  color: #aaa8b2;
   font: 11px var(--vp-font-family-mono);
   cursor: pointer;
   white-space: nowrap;
@@ -509,7 +509,7 @@ onBeforeUnmount(() => {
 }
 
 .dilution-controls button[aria-pressed="true"] {
-  background: #c68cff1c;
+  background: #c5a2ef1c;
   color: #dcbaf7;
 }
 
@@ -521,7 +521,7 @@ onBeforeUnmount(() => {
   gap: 6px 10px;
   margin-top: 12px;
   font-size: 11px;
-  color: #8f829d;
+  color: #aaa8b2;
 }
 
 .sample-caption b {
@@ -555,15 +555,15 @@ onBeforeUnmount(() => {
 }
 
 .tint-toggle[aria-pressed="true"] {
-  color: #c68cff !important;
-  border-bottom-color: #c68cff55;
+  color: #c5a2ef !important;
+  border-bottom-color: #c5a2ef55;
 }
 
 .dilution-paper {
   margin-top: 11px;
   padding: 16px 14px;
   height: 224px;
-  background: #131318;
+  background: #141417;
   border: 1px solid #ffffff0b;
   border-radius: 6px;
   overflow: hidden;
@@ -578,7 +578,7 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
   font: 16px/1.95 var(--abra-font-serif);
   letter-spacing: 0.7px;
-  color: #a69baa;
+  color: #b5b4bc;
   padding-right: 5px;
   transition: color 0.3s;
 }
@@ -593,15 +593,15 @@ onBeforeUnmount(() => {
 }
 
 .payload.tone-0 {
-  color: #c68cff;
+  color: #c5a2ef;
 }
 
 .payload.tone-1 {
-  color: #98dbc5;
+  color: #b0b8ef;
 }
 
 .payload.tone-2 {
-  color: #edb597;
+  color: #d9c3f2;
 }
 
 .dilution-loading {
@@ -617,7 +617,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-top: 14px;
   font-size: 11px;
-  color: #9683a3;
+  color: #aaa8b2;
 }
 
 .dist-head {
@@ -643,7 +643,7 @@ onBeforeUnmount(() => {
   display: block;
   flex: 1;
   min-width: 1px;
-  background: #b287cd;
+  background: #a291bc;
   border-radius: 1px;
   transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s;
 }
@@ -663,36 +663,36 @@ onBeforeUnmount(() => {
 
 .dilution-stats > div > span {
   font-size: 11px;
-  color: #9681a5;
+  color: #aaa8b2;
 }
 
 .dilution-stats p {
   font: 24px/1.5 var(--vp-font-family-mono);
   font-variant-numeric: tabular-nums;
-  color: #8c769d;
+  color: #aaa8b2;
   margin-top: 5px;
 }
 
 .dilution-stats p > span {
   font-size: 0.85em;
   vertical-align: 0.06em;
-  color: #6a5978;
+  color: #aaa8b2;
   margin: 0 5px;
 }
 
 .dilution-stats strong {
   font-weight: 400;
-  color: #cfa4ee;
+  color: #f0e4ff;
 }
 
 .dilution-stats small {
   font: 11px var(--vp-font-family-base);
-  color: #927d9f;
+  color: #aaa8b2;
   margin-left: 5px;
 }
 
 .dilution-stats .density-number {
-  color: #98dbc5;
+  color: #c5a2ef;
 }
 
 .dilution-error {
@@ -732,7 +732,7 @@ onBeforeUnmount(() => {
 .dilution-demo button:focus-visible,
 .dilution-text:focus-visible,
 .dilution-copy > a:focus-visible {
-  outline: 2px solid #c68cff;
+  outline: 2px solid #c5a2ef;
   outline-offset: 4px;
 }
 
@@ -854,7 +854,7 @@ onBeforeUnmount(() => {
   }
 
   .dilution-paper.is-unlocked {
-    border-color: #c68cff4d;
+    border-color: #c5a2ef4d;
   }
 }
 
