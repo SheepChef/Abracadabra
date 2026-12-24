@@ -340,7 +340,12 @@ export function Encrypt(
   return OriginalData;
 }
 
-export function Decrypt(Data, key, AdvancedEncObj = null, InternalContext = null) {
+export function Decrypt(
+  Data,
+  key,
+  AdvancedEncObj = null,
+  InternalContext = null
+) {
   //Data = Base64.toUint8Array(TempStr1);
   if (!AdvancedEncObj) {
     if (InternalContext) InternalContext.HMACStatus = "NOT_USED";

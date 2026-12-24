@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "pack:dilution": "node build-dilution-file.mjs",
     "build:wasm": "cross-env BUILD_TARGET=wasm npm run build && npm run packwasm",
     "build:all": "npm run build && cross-env BUILD_TARGET=wasm vite build && npm run packwasm && npm run docs:build",
     "packwasm": "javy build ./dist-javy/abracadabra-cn-javy.js -o ./dist/abracadabra-cn.wasm",

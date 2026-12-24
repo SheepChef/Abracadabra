@@ -335,6 +335,56 @@ Abra.WenyanInput(CipherText, "DECRYPT", "ABRACADABRA");
 const PlainText = Abra.Output(); // 示例内容
 ```
 
+### 单文件语料库
+
+一个 `.dilution` 文件保存一套语料库的全部已加载文体与原始句序。浏览器和 Node.js 使用相同的文件格式。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+// 浏览器中传入文件选择器选中的一个 File，也可传入 Blob
+const corpus = await Abracadabra.DilutionCorpus.fromFile(input.files[0]);
+const config = { Enable: true, Corpus: corpus };
+```
+
+```js
+import { readFile, writeFile } from "node:fs/promises";
+import { Abracadabra } from "abracadabra-cn";
+
+// Node.js 由调用方读取路径。fromBytes 同步接受 Buffer、Uint8Array 或 ArrayBuffer
+const bytes = await readFile("dist-corpus/Plus.dilution");
+const corpus = Abracadabra.DilutionCorpus.fromBytes(bytes);
+
+// 内置库和用旧 JSON 接口创建的实例也能直接导出
+const std = new Abracadabra.DilutionCorpus();
+await writeFile("Std.dilution", std.toBytes());
+```
+
+在源码仓库中，运行 `npm run pack:dilution` 可将 `dilution_corpus` 打包至 `dist-corpus/Std.dilution`。也支持指定单个 Tier 目录或包含多个 Tier 子目录的路径，自动兼容单文件与分片 JSON 并按 `Tier` 输出到 `dist-corpus/<Tier>.dilution`：
+
+```bash
+# 打包单个 Tier 目录
+npm run pack:dilution -- path/to/Ultra
+
+# 批量打包包含多个 Tier 子目录的语料库目录
+npm run pack:dilution -- path/to/dilution_rulesets dist-corpus
+```
+
+#### 文件结构
+
+`.dilution` 是一个轻量的单文件二进制包，直接打包 `manifest` 与各文体（`B` / `S` / `C`，支持分片）的 gzip 压缩 JSON：
+
+```text
+[4 字节 uint32 LE：头 JSON 字节长度]
+[UTF-8 头 JSON：{"Tier":"Std","Parts":[{"Name":"manifest","Size":...},{"Name":"B","Size":...},...]}]
+[各 Part 对应的 gzip 压缩 JSON 字节依次拼接]
+```
+
+- 读取时先解出头部的 `Parts` 清单，按 `Size` 切片并用 `pako.ungzip` 解压，直接交回原有的 `new DilutionCorpus(manifest, B, S, C)` 管线初始化。
+- 同一文体若包含多个分片（如 Ultra 的 `B`），在 `Parts` 中按顺序排列多个同名条目即可，加载时自动合并。
+- 头部中的额外扩展字段或未知 `Part.Name` 会被安全忽略；单文件损坏或缺失内容时直接抛错，不会静默回落到内置 Std。
+- 文件选择、磁盘路径和缓存策略均由调用方管理；内置 Std 仍使用原来的 Zstandard 预构建格式。
+
 ### 加载自定义语料库
 
 使用 `new Abracadabra.DilutionCorpus(Manifest, B, S, C)` 初始化语料库对象，并将其传给配置构造函数的第七个参数：

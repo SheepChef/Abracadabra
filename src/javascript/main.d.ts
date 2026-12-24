@@ -196,6 +196,8 @@ export type DilutionCorpusJSONInput =
   | [DilutionCorpusJSON, ...(DilutionCorpusJSONPartObj | string)[]];
 
 export interface DilutionCorpus {
+  /** 将当前语料库的全部文体导出为一个 .dilution 文件。 */
+  toBytes(): Uint8Array & { readonly buffer: ArrayBuffer };
   /** 规则库尺寸。 */
   readonly Tier: DilutionCorpusTier;
   /** 已初始化的一般古文 Corpus；未提供 B 时为 null。 */
@@ -346,12 +348,20 @@ export interface AbracadabraConstructor {
     StyleRandomIndex?: number
   ) => DilutionConfig;
   /** 语料库构造函数；不传 Manifest 时加载内置语料库。 */
-  DilutionCorpus: new (
-    Manifest?: DilutionCorpusSourceManifestObj | string | null,
-    B?: DilutionCorpusJSONInput | null,
-    S?: DilutionCorpusJSONInput | null,
-    C?: DilutionCorpusJSONInput | null
-  ) => DilutionCorpus;
+  DilutionCorpus: {
+    new (
+      Manifest?: DilutionCorpusSourceManifestObj | string | null,
+      B?: DilutionCorpusJSONInput | null,
+      S?: DilutionCorpusJSONInput | null,
+      C?: DilutionCorpusJSONInput | null
+    ): DilutionCorpus;
+    /** 从 .dilution 文件字节同步加载，支持 Node.js Buffer。 */
+    fromBytes(bytes: Uint8Array | ArrayBuffer): DilutionCorpus;
+    /** 从浏览器 File、Blob 或已经读取的二进制数据加载。 */
+    fromFile(
+      file: { arrayBuffer(): Promise<ArrayBuffer> } | Uint8Array | ArrayBuffer
+    ): Promise<DilutionCorpus>;
+  };
   /** 调试回调数据构造函数。 */
   CallbackObj: new (Type?: string, Value?: any) => CallbackObj;
   TEXT: "TEXT";
@@ -373,7 +383,10 @@ export interface AbracadabraConstructor {
    * @copyright Copyright (C) 2025-2026 SheepChef (a.k.a. Haruka Hokuto)
    * @license AIPL-1.2
    */
-  new <I extends AbracadabraIOMode = "TEXT", O extends AbracadabraIOMode = "TEXT">(
+  new <
+    I extends AbracadabraIOMode = "TEXT",
+    O extends AbracadabraIOMode = "TEXT"
+  >(
     inputType?: I,
     outputType?: O
   ): Abracadabra<I, O>;
@@ -381,7 +394,7 @@ export interface AbracadabraConstructor {
 
 export interface Abracadabra<
   I extends AbracadabraIOMode = AbracadabraIOMode,
-  O extends AbracadabraIOMode = AbracadabraIOMode,
+  O extends AbracadabraIOMode = AbracadabraIOMode
 > {
   /**
    * 魔曰 文言文加密模式

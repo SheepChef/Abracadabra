@@ -143,6 +143,8 @@ if (messages.ErrorObj) throw messages.ErrorObj;
 
 ### 3.3 加载外部自定义稀释语料库
 
+单个 `.dilution` 文件可用 `await Abracadabra.DilutionCorpus.fromFile(file)` 导入。浏览器传 File 或 Blob，Node.js 也可以对已读取的 Buffer 调用 `Abracadabra.DilutionCorpus.fromBytes(buffer)`。两者都返回可直接传入 `DilutionConfig.Corpus` 的实例。用 `corpus.toBytes()` 导出整个库。
+
 ```js
 // manifest / B / S / C 可为 JSON 字符串或已解析对象；
 // B/S/C 支持分片数组 [firstPartWithMetadata, part2, ...]，至少提供其中一种。
@@ -1014,6 +1016,16 @@ let FlexibleTransferObj = new Abracadabra.FlexibleTransferConfig();
 
 `DilutionCorpus` 将 Manifest 与句式 JSON 同步初始化为可供稀释选句使用的语料库。
 
+也可以用[单文件语料库](/document/dilution.html#单文件语料库)直接导入和导出整套语料。
+
+| API | 参数 | 返回值 |
+| --- | --- | --- |
+| `Abracadabra.DilutionCorpus.fromFile(file)` | File、Blob、Uint8Array、Buffer 或 ArrayBuffer | `Promise<DilutionCorpus>` |
+| `Abracadabra.DilutionCorpus.fromBytes(bytes)` | Uint8Array、Buffer 或 ArrayBuffer | `DilutionCorpus` |
+| `corpus.toBytes()` | 无 | `Uint8Array` |
+
+两个加载方法都会校验文件并返回真正的 `DilutionCorpus` 实例，可直接交给 `DilutionConfig.Corpus`。传入文件内容即可，路径和 URL 由调用方读取。
+
 使用 `new Abracadabra.DilutionCorpus()` 创建语料库对象，不传入参数时自动加载内置 Std 语料库。
 
 ```js
@@ -1158,6 +1170,8 @@ export type DilutionCorpusJSONInput =
   | [DilutionCorpusJSON, ...(DilutionCorpusJSONPartObj | string)[]];
 
 export interface DilutionCorpus {
+  /** 导出单个 .dilution 文件的字节。 */
+  toBytes(): Uint8Array & { readonly buffer: ArrayBuffer };
   /** 规则库尺寸。 */
   readonly Tier: DilutionCorpusTier;
   /** 已初始化的一般古文 Corpus。未提供 B 时为 null。 */
@@ -2627,6 +2641,56 @@ Abra.WenyanInput(CipherText, "DECRYPT", "ABRACADABRA");
 const PlainText = Abra.Output(); // 示例内容
 ```
 
+### 单文件语料库
+
+一个 `.dilution` 文件保存一套语料库的全部已加载文体与原始句序。浏览器和 Node.js 使用相同的文件格式。
+
+```js
+import { Abracadabra } from "abracadabra-cn";
+
+// 浏览器中传入文件选择器选中的一个 File，也可传入 Blob
+const corpus = await Abracadabra.DilutionCorpus.fromFile(input.files[0]);
+const config = { Enable: true, Corpus: corpus };
+```
+
+```js
+import { readFile, writeFile } from "node:fs/promises";
+import { Abracadabra } from "abracadabra-cn";
+
+// Node.js 由调用方读取路径。fromBytes 同步接受 Buffer、Uint8Array 或 ArrayBuffer
+const bytes = await readFile("dist-corpus/Plus.dilution");
+const corpus = Abracadabra.DilutionCorpus.fromBytes(bytes);
+
+// 内置库和用旧 JSON 接口创建的实例也能直接导出
+const std = new Abracadabra.DilutionCorpus();
+await writeFile("Std.dilution", std.toBytes());
+```
+
+在源码仓库中，运行 `npm run pack:dilution` 可将 `dilution_corpus` 打包至 `dist-corpus/Std.dilution`。也支持指定单个 Tier 目录或包含多个 Tier 子目录的路径，自动兼容单文件与分片 JSON 并按 `Tier` 输出到 `dist-corpus/<Tier>.dilution`：
+
+```bash
+# 打包单个 Tier 目录
+npm run pack:dilution -- path/to/Ultra
+
+# 批量打包包含多个 Tier 子目录的语料库目录
+npm run pack:dilution -- path/to/dilution_rulesets dist-corpus
+```
+
+#### 文件结构
+
+`.dilution` 是一个轻量的单文件二进制包，直接打包 `manifest` 与各文体（`B` / `S` / `C`，支持分片）的 gzip 压缩 JSON：
+
+```text
+[4 字节 uint32 LE：头 JSON 字节长度]
+[UTF-8 头 JSON：{"Tier":"Std","Parts":[{"Name":"manifest","Size":...},{"Name":"B","Size":...},...]}]
+[各 Part 对应的 gzip 压缩 JSON 字节依次拼接]
+```
+
+- 读取时先解出头部的 `Parts` 清单，按 `Size` 切片并用 `pako.ungzip` 解压，直接交回原有的 `new DilutionCorpus(manifest, B, S, C)` 管线初始化。
+- 同一文体若包含多个分片（如 Ultra 的 `B`），在 `Parts` 中按顺序排列多个同名条目即可，加载时自动合并。
+- 头部中的额外扩展字段或未知 `Part.Name` 会被安全忽略；单文件损坏或缺失内容时直接抛错，不会静默回落到内置 Std。
+- 文件选择、磁盘路径和缓存策略均由调用方管理；内置 Std 仍使用原来的 Zstandard 预构建格式。
+
 ### 加载自定义语料库
 
 使用 `new Abracadabra.DilutionCorpus(Manifest, B, S, C)` 初始化语料库对象，并将其传给配置构造函数的第七个参数：
@@ -3114,6 +3178,8 @@ export type DilutionCorpusJSONInput =
   | [DilutionCorpusJSON, ...(DilutionCorpusJSONPartObj | string)[]];
 
 export interface DilutionCorpus {
+  /** 将当前语料库的全部文体导出为一个 .dilution 文件。 */
+  toBytes(): Uint8Array & { readonly buffer: ArrayBuffer };
   /** 规则库尺寸。 */
   readonly Tier: DilutionCorpusTier;
   /** 已初始化的一般古文 Corpus；未提供 B 时为 null。 */
@@ -3264,12 +3330,20 @@ export interface AbracadabraConstructor {
     StyleRandomIndex?: number
   ) => DilutionConfig;
   /** 语料库构造函数；不传 Manifest 时加载内置语料库。 */
-  DilutionCorpus: new (
-    Manifest?: DilutionCorpusSourceManifestObj | string | null,
-    B?: DilutionCorpusJSONInput | null,
-    S?: DilutionCorpusJSONInput | null,
-    C?: DilutionCorpusJSONInput | null
-  ) => DilutionCorpus;
+  DilutionCorpus: {
+    new (
+      Manifest?: DilutionCorpusSourceManifestObj | string | null,
+      B?: DilutionCorpusJSONInput | null,
+      S?: DilutionCorpusJSONInput | null,
+      C?: DilutionCorpusJSONInput | null
+    ): DilutionCorpus;
+    /** 从 .dilution 文件字节同步加载，支持 Node.js Buffer。 */
+    fromBytes(bytes: Uint8Array | ArrayBuffer): DilutionCorpus;
+    /** 从浏览器 File、Blob 或已经读取的二进制数据加载。 */
+    fromFile(
+      file: { arrayBuffer(): Promise<ArrayBuffer> } | Uint8Array | ArrayBuffer
+    ): Promise<DilutionCorpus>;
+  };
   /** 调试回调数据构造函数。 */
   CallbackObj: new (Type?: string, Value?: any) => CallbackObj;
   TEXT: "TEXT";
@@ -3291,7 +3365,10 @@ export interface AbracadabraConstructor {
    * @copyright Copyright (C) 2025-2026 SheepChef (a.k.a. Haruka Hokuto)
    * @license AIPL-1.2
    */
-  new <I extends AbracadabraIOMode = "TEXT", O extends AbracadabraIOMode = "TEXT">(
+  new <
+    I extends AbracadabraIOMode = "TEXT",
+    O extends AbracadabraIOMode = "TEXT"
+  >(
     inputType?: I,
     outputType?: O
   ): Abracadabra<I, O>;
@@ -3299,7 +3376,7 @@ export interface AbracadabraConstructor {
 
 export interface Abracadabra<
   I extends AbracadabraIOMode = AbracadabraIOMode,
-  O extends AbracadabraIOMode = AbracadabraIOMode,
+  O extends AbracadabraIOMode = AbracadabraIOMode
 > {
   /**
    * 魔曰 文言文加密模式

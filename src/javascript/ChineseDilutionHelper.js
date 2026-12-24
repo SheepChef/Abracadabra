@@ -41,9 +41,165 @@
  * @typedef {import("./ChineseDilutionHelper.js").DilutionCorpusObj} DilutionCorpusObj
  */
 
+import { gzip, ungzip } from "pako";
 import { loadBundledDilutionCorpus } from "../generated/dilution-std-data.js";
 
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder("utf-8", { fatal: true });
+const EXPORT_SHARD_SIZE = 1_000_000;
+
+function packDilutionBundle(corpus) {
+  const Statistics = {};
+  const entries = [];
+  for (const type of ["B", "S", "C"]) {
+    const part = corpus[type];
+    if (!part) continue;
+    Statistics[type] = part.Metadata.Manifest;
+    const sentences = part.Sentences;
+    if (sentences.length <= EXPORT_SHARD_SIZE) {
+      entries.push([
+        type,
+        gzip(
+          textEncoder.encode(
+            JSON.stringify({ Metadata: part.Metadata, Sentences: sentences })
+          )
+        ),
+      ]);
+    } else {
+      for (let i = 0; i < sentences.length; i += EXPORT_SHARD_SIZE) {
+        const chunk = sentences.slice(i, i + EXPORT_SHARD_SIZE);
+        const payload =
+          i === 0
+            ? { Metadata: part.Metadata, Sentences: chunk }
+            : { Sentences: chunk };
+        entries.push([type, gzip(textEncoder.encode(JSON.stringify(payload)))]);
+      }
+    }
+  }
+  if (
+    typeof corpus.Tier !== "string" ||
+    !corpus.Tier.trim() ||
+    !entries.length
+  ) {
+    throw new Error("Invalid Dilution Corpus.");
+  }
+
+  // 简单二进制包：[4 字节 LE 头长度][UTF-8 头 JSON][各分片 gzip 压缩后的 JSON]
+  entries.unshift([
+    "manifest",
+    gzip(
+      textEncoder.encode(JSON.stringify({ Tier: corpus.Tier, Statistics }))
+    ),
+  ]);
+  const headerBytes = textEncoder.encode(
+    JSON.stringify({
+      Tier: corpus.Tier,
+      Parts: entries.map(([Name, data]) => ({ Name, Size: data.length })),
+    })
+  );
+
+  const totalSize =
+    4 + headerBytes.length + entries.reduce((sum, [, d]) => sum + d.length, 0);
+  const out = new Uint8Array(totalSize);
+  new DataView(out.buffer).setUint32(0, headerBytes.length, true);
+  out.set(headerBytes, 4);
+  let offset = 4 + headerBytes.length;
+  for (const [, data] of entries) {
+    out.set(data, offset);
+    offset += data.length;
+  }
+  return out;
+}
+
+function unpackDilutionBundle(input) {
+  const bytes = input instanceof ArrayBuffer ? new Uint8Array(input) : input;
+  if (!(bytes instanceof Uint8Array)) {
+    throw new TypeError("Expected Dilution file bytes.");
+  }
+  if (bytes.byteLength < 4) throw new Error("Invalid Dilution file.");
+
+  const headerLen = new DataView(
+    bytes.buffer,
+    bytes.byteOffset,
+    4
+  ).getUint32(0, true);
+  if (4 + headerLen > bytes.byteLength) {
+    throw new Error("Invalid Dilution header length.");
+  }
+
+  const header = JSON.parse(
+    textDecoder.decode(bytes.subarray(4, 4 + headerLen))
+  );
+  if (!Array.isArray(header?.Parts)) {
+    throw new Error("Invalid Dilution file header.");
+  }
+
+  let offset = 4 + headerLen;
+  const collected = { manifest: null, B: [], S: [], C: [] };
+  for (const part of header.Parts) {
+    if (
+      !part ||
+      !Number.isSafeInteger(part.Size) ||
+      part.Size < 0 ||
+      offset + part.Size > bytes.byteLength
+    ) {
+      throw new Error("Invalid Dilution part.");
+    }
+    const slice = bytes.subarray(offset, offset + part.Size);
+    offset += part.Size;
+    if (part.Name === "manifest") {
+      if (collected.manifest !== null) {
+        throw new Error("Duplicate Dilution manifest.");
+      }
+      collected.manifest = JSON.parse(textDecoder.decode(ungzip(slice)));
+    } else if (part.Name === "B" || part.Name === "S" || part.Name === "C") {
+      collected[part.Name].push(textDecoder.decode(ungzip(slice)));
+    }
+  }
+
+  if (
+    offset !== bytes.byteLength ||
+    !collected.manifest ||
+    typeof collected.manifest !== "object" ||
+    Array.isArray(collected.manifest) ||
+    typeof collected.manifest.Tier !== "string" ||
+    !collected.manifest.Tier.trim() ||
+    (header.Tier !== undefined && header.Tier !== collected.manifest.Tier) ||
+    (!collected.B.length && !collected.S.length && !collected.C.length)
+  ) {
+    throw new Error("Invalid or incomplete Dilution file.");
+  }
+
+  const pick = (arr) =>
+    arr.length === 0 ? null : arr.length === 1 ? arr[0] : arr;
+  return [
+    collected.manifest,
+    pick(collected.B),
+    pick(collected.S),
+    pick(collected.C),
+  ];
+}
+
 export class DilutionCorpus {
+  /** 从 .dilution 文件字节同步加载，支持 Node.js Buffer。 */
+  static fromBytes(bytes) {
+    return new DilutionCorpus(...unpackDilutionBundle(bytes));
+  }
+
+  /** 从浏览器 File、Blob 或已经读取的二进制数据加载。 */
+  static async fromFile(file) {
+    const bytes =
+      typeof file?.arrayBuffer === "function"
+        ? new Uint8Array(await file.arrayBuffer())
+        : file;
+    return DilutionCorpus.fromBytes(bytes);
+  }
+
+  /** 将当前语料库的全部文体导出为一个 .dilution 文件。 */
+  toBytes() {
+    return packDilutionBundle(this);
+  }
+
   /**
    *
    * Dilution Corpus 规则库容器

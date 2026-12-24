@@ -298,7 +298,9 @@ export class Abracadabra {
    */
   Output(Options = undefined) {
     const IsDetailed =
-      Options != null && typeof Options === "object" && Options.Detailed === true;
+      Options != null &&
+      typeof Options === "object" &&
+      Options.Detailed === true;
     if (this.#res == null) {
       throw new Error("Null Output, please input some data at first.");
     }
@@ -337,8 +339,8 @@ export class Abracadabra {
           ? this.#res.PayloadStatistics
           : null
         : IsWenyan
-          ? this.#res.PayloadStatistics
-          : null;
+        ? this.#res.PayloadStatistics
+        : null;
 
       return {
         Operation: this.#LastOperation,

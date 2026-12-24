@@ -645,6 +645,16 @@ let FlexibleTransferObj = new Abracadabra.FlexibleTransferConfig();
 
 `DilutionCorpus` 将 Manifest 与句式 JSON 同步初始化为可供稀释选句使用的语料库。
 
+也可以用[单文件语料库](./dilution.md#单文件语料库)直接导入和导出整套语料。
+
+| API | 参数 | 返回值 |
+| --- | --- | --- |
+| `Abracadabra.DilutionCorpus.fromFile(file)` | File、Blob、Uint8Array、Buffer 或 ArrayBuffer | `Promise<DilutionCorpus>` |
+| `Abracadabra.DilutionCorpus.fromBytes(bytes)` | Uint8Array、Buffer 或 ArrayBuffer | `DilutionCorpus` |
+| `corpus.toBytes()` | 无 | `Uint8Array` |
+
+两个加载方法都会校验文件并返回真正的 `DilutionCorpus` 实例，可直接交给 `DilutionConfig.Corpus`。传入文件内容即可，路径和 URL 由调用方读取。
+
 使用 `new Abracadabra.DilutionCorpus()` 创建语料库对象，不传入参数时自动加载内置 Std 语料库。
 
 ```js
@@ -791,6 +801,8 @@ export type DilutionCorpusJSONInput =
   | [DilutionCorpusJSON, ...(DilutionCorpusJSONPartObj | string)[]];
 
 export interface DilutionCorpus {
+  /** 导出单个 .dilution 文件的字节。 */
+  toBytes(): Uint8Array & { readonly buffer: ArrayBuffer };
   /** 规则库尺寸。 */
   readonly Tier: DilutionCorpusTier;
   /** 已初始化的一般古文 Corpus。未提供 B 时为 null。 */

@@ -86,7 +86,7 @@ export default withMermaid({
           url: `${SITE_URL}/`,
           applicationCategory: "SecurityApplication",
           operatingSystem: "Web, Android, Windows, macOS, Linux",
-          softwareVersion: "3.8.0",
+          softwareVersion: "3.8.2",
           inLanguage: "zh-CN",
           isAccessibleForFree: true,
           description: pageDesc,

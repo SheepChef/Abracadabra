@@ -296,7 +296,7 @@ try {
   await access(DILUTION_DATA_FILE);
 } catch {
   throw new Error(
-    `Missing ${DILUTION_DATA_FILE}. Run "node build-dilution-std.mjs" first.`,
+    `Missing ${DILUTION_DATA_FILE}. Run "node build-dilution-std.mjs" first.`
   );
 }
 
@@ -327,7 +327,9 @@ const banner = [
 ].join("\n");
 
 const body = Object.entries(data)
-  .map(([key, value]) => `export const ${key} = ${JSON.stringify(value, null, 2)};`)
+  .map(
+    ([key, value]) => `export const ${key} = ${JSON.stringify(value, null, 2)};`
+  )
   .join("\n\n");
 
 await mkdir(dirname(OUTPUT_FILE), { recursive: true });
@@ -336,12 +338,18 @@ await writeFile(OUTPUT_FILE, banner + body + "\n", "utf8");
 const { size } = await stat(OUTPUT_FILE);
 console.log("[Home Presets] Build complete");
 console.log(`  Hero:     ${Array.from(data.HERO_PRESET.cipher).length} chars`);
-console.log(`  Banner:   ${Array.from(data.BANNER_PRESET.cipher).length} chars`);
 console.log(
-  `  Dilution: ${Array.from(data.DILUTION_PRESET.text).length} chars (baseline ${data.DILUTION_PRESET.baselineLength})`,
+  `  Banner:   ${Array.from(data.BANNER_PRESET.cipher).length} chars`
 );
 console.log(
-  `  Transfer: ${data.TRANSFER_PRESET.packets.map((p) => Array.from(p.text).length).join(" / ")} chars`,
+  `  Dilution: ${
+    Array.from(data.DILUTION_PRESET.text).length
+  } chars (baseline ${data.DILUTION_PRESET.baselineLength})`
+);
+console.log(
+  `  Transfer: ${data.TRANSFER_PRESET.packets
+    .map((p) => Array.from(p.text).length)
+    .join(" / ")} chars`
 );
 console.log(`  Size:     ${(size / 1024).toFixed(2)} KiB`);
 console.log(`  Output:   ${OUTPUT_FILE}`);

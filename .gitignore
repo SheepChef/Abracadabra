@@ -27,4 +27,7 @@ Agent_guideline.txt
 dilution.manual.test.js
 __pycache__
 dilution-hotspots*
+dist-corpus
+/dilution_corpus/*
+!/dilution_corpus/Std/
 experiment*

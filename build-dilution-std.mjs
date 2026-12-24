@@ -51,7 +51,7 @@ import { zstdCompressSync, constants } from "node:zlib";
 
 // 路径相对于此脚本，而不是当前工作目录
 const ROOT = fileURLToPath(new URL("./", import.meta.url));
-const INPUT_DIR = join(ROOT, "dilution_corpus");
+const INPUT_DIR = join(ROOT, "dilution_corpus", "Std");
 const OUTPUT_FILE = join(ROOT, "src/generated/dilution-std-data.js");
 
 const COMPRESSION_LEVEL = 15;
