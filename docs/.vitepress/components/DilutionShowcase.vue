@@ -122,7 +122,7 @@ async function generate(refresh = false) {
       distribution.value,
       corpus,
       true,
-      50
+      90
     );
     const text = new WenyanSimulator(key).enMap(
       encoded,

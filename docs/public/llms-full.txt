@@ -91,7 +91,7 @@ abra.WenyanInput(
       SampleMode: "SMART",      // "SMART" | "RANDOM"
       PayloadDistribution: "UNIFORM", // "UNIFORM" | "CONCENTRATE"
       PoemAutoLineBreak: true,
-      StyleRandomIndex: 50,     // 0~100
+      StyleRandomIndex: 90,     // 0~100
       Corpus: null,             // null = 自动加载内置 Std 语料库
     },
   }
@@ -182,7 +182,7 @@ const bytes = dec.Output(); // Uint8Array
 | `WenyanConfig.RandomIndex` | 整数 `0..100` | `50` | 抛错 |
 | `WenyanConfig.RandomParagraphing` | `[min, max]`，`min >= 20, max <= 200, min <= max`（载荷字数） | `[20, 80]` | 抛错 |
 | `DilutionConfig.DilutionTargetRate` | `[0.01, 1]`，最多两位小数 | `0.18` | 抛错 |
-| `DilutionConfig.StyleRandomIndex` | 整数 `0..100` | `50` | 抛错 |
+| `DilutionConfig.StyleRandomIndex` | 整数 `0..100` | `90` | 抛错 |
 | `AdvancedEncConfig.TOTPTimeStep` | 整数 `0..15` | `4`（2 小时） | 抛错 |
 | `FlexibleTransferConfig.MessageID` | `-1`（随机）或 `0..4095` | `-1` | 抛错 |
 | `FlexibleTransferConfig.RandomParagraphing` | `[min, max]`，`min >= 10, max <= 380, min <= max`（字节数） | `[20, 80]` | 抛错 |
@@ -839,7 +839,7 @@ export interface DilutionConfig {
   Corpus?: DilutionCorpus | null;
   /** 古诗词每条模板后自动单换行，默认 true。段落仍使用双换行 */
   PoemAutoLineBreak?: boolean;
-  /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 50。*/
+  /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 90。*/
   StyleRandomIndex?: number;
 }
 ```
@@ -860,7 +860,7 @@ export interface DilutionConfig {
 
 `PoemAutoLineBreak` 是布尔值，默认为 `false`。如果传入 `true`，则在古诗模板后自动添加换行，段落仍使用双换行。
 
-`StyleRandomIndex` 是整数值，默认为 `50`，取值范围为 `0~100`。数值越低，文体选择越依赖目标载荷率和语料库的载荷率分布。
+`StyleRandomIndex` 是整数值，默认为 `90`，取值范围为 `0~100`。数值越低，文体选择越依赖目标载荷率和语料库的载荷率分布。
 
 > **[WARNING] 调用须知**
 
@@ -884,7 +884,7 @@ let Abra = new Abracadabra();
  * @param {string} PayloadDistribution 指定段内载荷分布，默认 UNIFORM
  * @param {DilutionCorpus | null} Corpus 指定语料库，默认 null
  * @param {boolean} PoemAutoLineBreak 指定是否为古诗自动换行，默认 true
- * @param {number} StyleRandomIndex 指定文体选择随机性，默认 50
+ * @param {number} StyleRandomIndex 指定文体选择随机性，默认 90
  */
 let DilutionConfigObj = new Abracadabra.DilutionConfig(
   true,
@@ -895,7 +895,7 @@ let DilutionConfigObj = new Abracadabra.DilutionConfig(
   "UNIFORM",
   null,
   true,
-  50
+  90
 );
 
 Abra.WenyanInput("示例内容", "ENCRYPT", "ABRACADABRA", {
@@ -2375,7 +2375,7 @@ flowchart TD
 - **PayloadDistribution** (String, 默认 `"UNIFORM"`)：段内载荷分配模式，可选 `UNIFORM` 或 `CONCENTRATE`，分别为随文本进度线性分配，或偏向集中于段内的连续区间。
 - **Corpus** (DilutionCorpus | null, 默认 `null`)：稀释使用的语料库容器。启用稀释且该项为空时，构造函数会自动加载内置的 Std 标准语料库。
 - **PoemAutoLineBreak** (Boolean, 默认 `false`)：是否为古诗每条模板末尾自动添加单换行(仅作用于古诗)。
-- **StyleRandomIndex** (Number, 默认 `50`)：起始位置随机因子，范围为 [0, 100]。当存在多个可用起始区域时，按该百分比概率随机挑选起点，而非固定选取预算评分最优的起点。
+- **StyleRandomIndex** (Number, 默认 `90`)：起始位置随机因子，范围为 [0, 100]。当存在多个可用起始区域时，按该百分比概率随机挑选起点，而非固定选取预算评分最优的起点。
 - **RandomIndex** (来自外层 `WenyanConfig`, Number, 默认 `50`)：随机因子，范围为 [0, 100]。启用稀释后不再影响单句长短，而是仅在 `SMART` 模式下控制每轮选句按该百分比概率主动跳出当前连续上下文并重新随机定位，推荐设置为`0`(`0` 表示尽量连续推进，`100` 表示每轮都重新随机定位，`RANDOM` 模式下固定每轮重新定位，忽略此项)。
 
 完整字段与 TypeScript 类型定义见 [JavaScript 部署](/document/js-deploy.html#dilutionconfig-稀释配置)。
@@ -2625,7 +2625,7 @@ const DilutionConfigObj = new Abracadabra.DilutionConfig(
   "UNIFORM", // PayloadDistribution: 段内均匀分布
   null, // Corpus: 传入 null 自动加载内置 Std 语料库
   true, // PoemAutoLineBreak: 古诗每条模板后单换行
-  50 // StyleRandomIndex: 起始位置随机因子
+  90 // StyleRandomIndex: 起始位置随机因子
 );
 
 Abra.WenyanInput("示例内容", "ENCRYPT", "ABRACADABRA", {
@@ -3084,7 +3084,7 @@ export interface DilutionConfig {
   Corpus?: DilutionCorpus | null;
   /** 古诗词每条模板后自动单换行，默认 false；段落仍使用双换行 */
   PoemAutoLineBreak?: boolean;
-  /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 50。*/
+  /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 90。*/
   StyleRandomIndex?: number;
 }
 

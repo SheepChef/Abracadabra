@@ -75,7 +75,7 @@ export class DilutionConfig {
    * @param{"UNIFORM" | "CONCENTRATE"}PayloadDistribution 段内载荷分配模式，UNIFORM 为均匀，CONCENTRATE 为集中，默认 UNIFORM;
    * @param{DilutionCorpus | null}Corpus 指定用于稀释的语料库对象，默认 null，使用内置语料库;
    * @param{boolean}PoemAutoLineBreak 古诗词每条模板后自动换行，默认 false；不影响古文和段落分隔;
-   * @param{number}StyleRandomIndex 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 50。
+   * @param{number}StyleRandomIndex 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 90。
    * @constructor
    */
   constructor(
@@ -87,7 +87,7 @@ export class DilutionConfig {
     PayloadDistribution = "UNIFORM",
     Corpus = null,
     PoemAutoLineBreak = false,
-    StyleRandomIndex = 50
+    StyleRandomIndex = 90
   ) {
     if (typeof Enable !== "boolean") {
       throw new Error("Invalid Dilution Enable.");

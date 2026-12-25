@@ -88,7 +88,7 @@ const RUNNER_SOURCE = `
           "UNIFORM",
           corpus,
           true,
-          50
+          90
         ),
       }),
       new AdvancedEncConfig()
@@ -248,7 +248,7 @@ const RUNNER_SOURCE = `
       "UNIFORM",
       corpus,
       true,
-      50
+      90
     );
     const dilText = new WenyanSimulator(key).enMap(
       baseEncoded,

@@ -82,7 +82,7 @@ abra.WenyanInput(
       SampleMode: "SMART",      // "SMART" | "RANDOM"
       PayloadDistribution: "UNIFORM", // "UNIFORM" | "CONCENTRATE"
       PoemAutoLineBreak: true,
-      StyleRandomIndex: 50,     // 0~100
+      StyleRandomIndex: 90,     // 0~100
       Corpus: null,             // null = 自动加载内置 Std 语料库
     },
   }
@@ -173,7 +173,7 @@ const bytes = dec.Output(); // Uint8Array
 | `WenyanConfig.RandomIndex` | 整数 `0..100` | `50` | 抛错 |
 | `WenyanConfig.RandomParagraphing` | `[min, max]`，`min >= 20, max <= 200, min <= max`（载荷字数） | `[20, 80]` | 抛错 |
 | `DilutionConfig.DilutionTargetRate` | `[0.01, 1]`，最多两位小数 | `0.18` | 抛错 |
-| `DilutionConfig.StyleRandomIndex` | 整数 `0..100` | `50` | 抛错 |
+| `DilutionConfig.StyleRandomIndex` | 整数 `0..100` | `90` | 抛错 |
 | `AdvancedEncConfig.TOTPTimeStep` | 整数 `0..15` | `4`（2 小时） | 抛错 |
 | `FlexibleTransferConfig.MessageID` | `-1`（随机）或 `0..4095` | `-1` | 抛错 |
 | `FlexibleTransferConfig.RandomParagraphing` | `[min, max]`，`min >= 10, max <= 380, min <= max`（字节数） | `[20, 80]` | 抛错 |

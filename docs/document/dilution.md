@@ -61,7 +61,7 @@
 - **PayloadDistribution** (String, 默认 `"UNIFORM"`)：段内载荷分配模式，可选 `UNIFORM` 或 `CONCENTRATE`，分别为随文本进度线性分配，或偏向集中于段内的连续区间。
 - **Corpus** (DilutionCorpus | null, 默认 `null`)：稀释使用的语料库容器。启用稀释且该项为空时，构造函数会自动加载内置的 Std 标准语料库。
 - **PoemAutoLineBreak** (Boolean, 默认 `false`)：是否为古诗每条模板末尾自动添加单换行(仅作用于古诗)。
-- **StyleRandomIndex** (Number, 默认 `50`)：起始位置随机因子，范围为 [0, 100]。当存在多个可用起始区域时，按该百分比概率随机挑选起点，而非固定选取预算评分最优的起点。
+- **StyleRandomIndex** (Number, 默认 `90`)：起始位置随机因子，范围为 [0, 100]。当存在多个可用起始区域时，按该百分比概率随机挑选起点，而非固定选取预算评分最优的起点。
 - **RandomIndex** (来自外层 `WenyanConfig`, Number, 默认 `50`)：随机因子，范围为 [0, 100]。启用稀释后不再影响单句长短，而是仅在 `SMART` 模式下控制每轮选句按该百分比概率主动跳出当前连续上下文并重新随机定位，推荐设置为`0`(`0` 表示尽量连续推进，`100` 表示每轮都重新随机定位，`RANDOM` 模式下固定每轮重新定位，忽略此项)。
 
 完整字段与 TypeScript 类型定义见 [JavaScript 部署](./js-deploy.md#dilutionconfig-稀释配置)。
@@ -319,7 +319,7 @@ const DilutionConfigObj = new Abracadabra.DilutionConfig(
   "UNIFORM", // PayloadDistribution: 段内均匀分布
   null, // Corpus: 传入 null 自动加载内置 Std 语料库
   true, // PoemAutoLineBreak: 古诗每条模板后单换行
-  50 // StyleRandomIndex: 起始位置随机因子
+  90 // StyleRandomIndex: 起始位置随机因子
 );
 
 Abra.WenyanInput("示例内容", "ENCRYPT", "ABRACADABRA", {
