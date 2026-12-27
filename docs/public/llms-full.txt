@@ -837,7 +837,7 @@ export interface DilutionConfig {
   PayloadDistribution?: "UNIFORM" | "CONCENTRATE";
   /** 传入一个稀释语料库对象，用于稀释，若不传，则使用内置库 */
   Corpus?: DilutionCorpus | null;
-  /** 古诗词每条模板后自动单换行，默认 true。段落仍使用双换行 */
+  /** 古诗每条模板后自动单换行，默认 false。段落仍使用双换行 */
   PoemAutoLineBreak?: boolean;
   /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 90。*/
   StyleRandomIndex?: number;
@@ -877,13 +877,13 @@ let Abra = new Abracadabra();
  * 魔曰 文言文稀释配置
  *
  * @param {boolean} Enable 指定是否启用密文稀释，默认 false
- * @param {number} DilutionTargetRate 指定目标载荷率，默认 0.1
+ * @param {number} DilutionTargetRate 指定目标载荷率，默认 0.18
  * @param {string} FilterMode 指定文体，默认 ALL
  * @param {string} PoemFilterMode 指定古诗字数，默认 ALL
  * @param {string} SampleMode 指定采样模式，默认 SMART
  * @param {string} PayloadDistribution 指定段内载荷分布，默认 UNIFORM
  * @param {DilutionCorpus | null} Corpus 指定语料库，默认 null
- * @param {boolean} PoemAutoLineBreak 指定是否为古诗自动换行，默认 true
+ * @param {boolean} PoemAutoLineBreak 指定是否为古诗自动换行，默认 false
  * @param {number} StyleRandomIndex 指定文体选择随机性，默认 90
  */
 let DilutionConfigObj = new Abracadabra.DilutionConfig(
@@ -1947,7 +1947,7 @@ flowchart TD
 
 - **多渠道分发传输**：由于数据被拆分为数个独立的密文段，你可以将它们通过不同的社交平台、论坛贴文或聊天窗口分别发出，最后由接收方一并收集并解密。
 - **乱序接收与自动重组**：每个分段密文中均嵌有隐藏的序列号(SerialNumber)和消息标识(MessageID)。接收方可以杂乱无章地导入密文，系统会自动按 MessageID 归类、按顺序重组并恢复明文，对传输顺序和通道没有任何要求。
-- **改善长文本呈现**：超长密文如果单条转换并大段发送，容易暴露句式重复率或呈现字频特征。分段传输使用一维值噪声(`ValueNoise1D`)对数据进行动态长度切片，允许用户分开甚至跨平台发送密文，便于将较长内容分为多个独立段落。
+- **改善长文本呈现**：超长密文如果单条转换并大段发送，容易出现句式重复率偏高或字频分布集中。分段传输使用一维值噪声(`ValueNoise1D`)对数据进行动态长度切片，允许用户分开甚至跨平台发送密文，便于将较长内容分为多个独立段落。
 - **全有或全无保护(AONT)**：开启 AONT 后，密文分段深度纠缠。解密时必须集齐 100% 的分段，即便只缺失任意一个分段，也无法还原出明文的任何局部片段，便于按整条消息进行恢复。
 
 ## 实现机制

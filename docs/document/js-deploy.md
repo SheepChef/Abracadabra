@@ -462,7 +462,7 @@ export interface DilutionConfig {
   PayloadDistribution?: "UNIFORM" | "CONCENTRATE";
   /** 传入一个稀释语料库对象，用于稀释，若不传，则使用内置库 */
   Corpus?: DilutionCorpus | null;
-  /** 古诗词每条模板后自动单换行，默认 true。段落仍使用双换行 */
+  /** 古诗每条模板后自动单换行，默认 false。段落仍使用双换行 */
   PoemAutoLineBreak?: boolean;
   /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 90。*/
   StyleRandomIndex?: number;
@@ -504,13 +504,13 @@ let Abra = new Abracadabra();
  * 魔曰 文言文稀释配置
  *
  * @param {boolean} Enable 指定是否启用密文稀释，默认 false
- * @param {number} DilutionTargetRate 指定目标载荷率，默认 0.1
+ * @param {number} DilutionTargetRate 指定目标载荷率，默认 0.18
  * @param {string} FilterMode 指定文体，默认 ALL
  * @param {string} PoemFilterMode 指定古诗字数，默认 ALL
  * @param {string} SampleMode 指定采样模式，默认 SMART
  * @param {string} PayloadDistribution 指定段内载荷分布，默认 UNIFORM
  * @param {DilutionCorpus | null} Corpus 指定语料库，默认 null
- * @param {boolean} PoemAutoLineBreak 指定是否为古诗自动换行，默认 true
+ * @param {boolean} PoemAutoLineBreak 指定是否为古诗自动换行，默认 false
  * @param {number} StyleRandomIndex 指定文体选择随机性，默认 90
  */
 let DilutionConfigObj = new Abracadabra.DilutionConfig(

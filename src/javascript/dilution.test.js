@@ -30,17 +30,25 @@ const DilutionTestInputs = [
   "混合输入：中文、English、123、emoji 🌙。\n再来一行。",
 ];
 
-// 前 96 轮覆盖 6 种文体 × 2 种采样 × 2 种载荷分布 × 2 种标点 × 2 种繁体设置。
-// 后 4 轮继续执行正常 Roundtrip。仅复用语料；不 Mock 或检查组句内部细节。
-test.each(Array.from({ length: 100 }, (_, Round) => Round))(
+test("Dilution 默认配置与文档一致", () => {
+  expect(new DilutionConfig()).toMatchObject({
+    Enable: false,
+    DilutionTargetRate: 0.18,
+    PoemAutoLineBreak: false,
+    StyleRandomIndex: 90,
+  });
+});
+
+// 每种文体组合都覆盖采样、载荷分布、标点、繁体四个开关的全部组合。
+const StyleCount = DilutionTestStyles.length;
+test.each(Array.from({ length: StyleCount * 16 }, (_, Round) => Round))(
   "Dilution Roundtrip #%i",
   { timeout: 30000 },
   (Round) => {
-    const [FilterMode, PoemFilterMode] =
-      DilutionTestStyles[Round % DilutionTestStyles.length];
-    const SampleMode = Math.floor(Round / 6) % 2 === 0 ? "SMART" : "RANDOM";
-    const PayloadDistribution =
-      Math.floor(Round / 12) % 2 === 0 ? "UNIFORM" : "CONCENTRATE";
+    const [FilterMode, PoemFilterMode] = DilutionTestStyles[Round % StyleCount];
+    const Flags = Math.floor(Round / StyleCount);
+    const SampleMode = Flags & 1 ? "RANDOM" : "SMART";
+    const PayloadDistribution = Flags & 2 ? "CONCENTRATE" : "UNIFORM";
     const Input = `Round ${Round}: ${
       DilutionTestInputs[Round % DilutionTestInputs.length]
     }`;
@@ -60,8 +68,8 @@ test.each(Array.from({ length: 100 }, (_, Round) => Round))(
     );
     DliutionConfigObj.ForceFallBackSearch = Math.floor(Round / 24) % 2 === 0;
     Encoder.WenyanInput(Input, "ENCRYPT", Password, {
-      PunctuationMark: Math.floor(Round / 24) % 2 === 0,
-      Traditional: Math.floor(Round / 48) % 2 === 0,
+      PunctuationMark: (Flags & 4) === 0,
+      Traditional: (Flags & 8) !== 0,
       RandomIndex: [0, 25, 50, 75, 100][Math.floor(Round / 5) % 5],
       RandomParagraphing: [20, 40],
       DilutionConfig: DliutionConfigObj,
