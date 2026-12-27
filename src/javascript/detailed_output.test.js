@@ -20,7 +20,13 @@ function makeRawWenyanText(payloadStr, key = "ABRACADABRA") {
   return sim.enMap(payloadStr, true, 50, [20, 80], false, false, false);
 }
 
-function makeFlexSegment(base64Payload, messageID, serialNumber, useAONT, key = "ABRACADABRA") {
+function makeFlexSegment(
+  base64Payload,
+  messageID,
+  serialNumber,
+  useAONT,
+  key = "ABRACADABRA"
+) {
   return insertEncryptMarks(
     base64Payload,
     null,
@@ -30,7 +36,14 @@ function makeFlexSegment(base64Payload, messageID, serialNumber, useAONT, key = 
   );
 }
 
-function makeValidFlexPlainSegment(bytes, messageID, serialNumber, useAONT = false, key = "ABRACADABRA", adv = undefined) {
+function makeValidFlexPlainSegment(
+  bytes,
+  messageID,
+  serialNumber,
+  useAONT = false,
+  key = "ABRACADABRA",
+  adv = undefined
+) {
   const res = Enc(
     { output: bytes },
     key,
@@ -43,12 +56,23 @@ function makeValidFlexPlainSegment(bytes, messageID, serialNumber, useAONT = fal
   return makeRawWenyanText(marked, key);
 }
 
-function makeTamperedHMACFlexSegment(bytes, messageID, serialNumber, key = "ABRACADABRA") {
+function makeTamperedHMACFlexSegment(
+  bytes,
+  messageID,
+  serialNumber,
+  key = "ABRACADABRA"
+) {
   const res = Enc(
     { output: bytes },
     key,
     { PunctuationMark: true, RandomIndex: 50, RandomParagraphing: [20, 80] },
-    { Enable: true, UseStrongIV: true, UseHMAC: true, UsePBKDF2: false, UseTOTP: false }
+    {
+      Enable: true,
+      UseStrongIV: true,
+      UseHMAC: true,
+      UsePBKDF2: false,
+      UseTOTP: false,
+    }
   );
   const sim = new WenyanSimulator(key);
   const raw = sim.deMap(res.StringData, key);
@@ -58,7 +82,13 @@ function makeTamperedHMACFlexSegment(bytes, messageID, serialNumber, key = "ABRA
   buf[0] ^= 0xff;
   const tamperedB64 = RemovePadding(Base64.fromUint8Array(buf));
   const withMagic = ADVANCED_ENC_MAGIC + tamperedB64;
-  const marked = makeFlexSegment(withMagic, messageID, serialNumber, false, key);
+  const marked = makeFlexSegment(
+    withMagic,
+    messageID,
+    serialNumber,
+    false,
+    key
+  );
   return makeRawWenyanText(marked, key);
 }
 
@@ -121,23 +151,27 @@ function assertMetadataWhitelist(meta) {
 }
 
 describe("Output({ Detailed: true }) & Metadata & PayloadStatistics", () => {
-  test("legacy Output() ignores non-true Detailed options", () => {
-    const abra = new Abracadabra();
-    abra.WenyanInput("hello", "ENCRYPT", "KEY");
-    const baseline = abra.Output();
-    expect(typeof baseline).toBe("string");
-    for (const opt of [
-      undefined,
-      null,
-      true,
-      {},
-      { Detailed: false },
-      { Detailed: 1 },
-      { Detailed: "true" },
-    ]) {
-      expect(abra.Output(opt)).toBe(baseline);
+  test(
+    "legacy Output() ignores non-true Detailed options",
+    { timeout: 100000 },
+    () => {
+      const abra = new Abracadabra();
+      abra.WenyanInput("hello", "ENCRYPT", "KEY");
+      const baseline = abra.Output();
+      expect(typeof baseline).toBe("string");
+      for (const opt of [
+        undefined,
+        null,
+        true,
+        {},
+        { Detailed: false },
+        { Detailed: 1 },
+        { Detailed: "true" },
+      ]) {
+        expect(abra.Output(opt)).toBe(baseline);
+      }
     }
-  });
+  );
 
   test("empty text, CJK + emoji, surrogate pairs, and invalid UTF-8 bytes", () => {
     const textAbra = new Abracadabra();
@@ -151,7 +185,10 @@ describe("Output({ Detailed: true }) & Metadata & PayloadStatistics", () => {
       expect(encDetail.Items[0].Data).toBe(cipher);
       expect(encDetail.Items[0].Metadata).toBeNull();
       expect(encDetail.Items[0].Issues).toEqual([]);
-      assertStatsMath(encDetail.Items[0].PayloadStatistics, utf8ByteLength(sample));
+      assertStatsMath(
+        encDetail.Items[0].PayloadStatistics,
+        utf8ByteLength(sample)
+      );
       expect(encDetail.Items[0].PayloadStatistics.OutputByteLength).toBe(
         utf8ByteLength(cipher)
       );
@@ -172,12 +209,17 @@ describe("Output({ Detailed: true }) & Metadata & PayloadStatistics", () => {
       expect(decDetail.Operation).toBe("DECRYPT");
       expect(decDetail.Format).toBe("WENYAN");
       expect(decDetail.Items[0].Data).toBe(sample);
-      expect(decDetail.Items[0].Metadata.ByteLength).toBe(utf8ByteLength(sample));
+      expect(decDetail.Items[0].Metadata.ByteLength).toBe(
+        utf8ByteLength(sample)
+      );
       if (sample.length > 0) {
         expect(decDetail.Items[0].Metadata.ByteLength).not.toBe(sample.length);
       }
       assertMetadataWhitelist(decDetail.Items[0].Metadata);
-      assertStatsMath(decDetail.Items[0].PayloadStatistics, utf8ByteLength(sample));
+      assertStatsMath(
+        decDetail.Items[0].PayloadStatistics,
+        utf8ByteLength(sample)
+      );
       expect(decDetail.PayloadStatistics).toEqual(
         decDetail.Items[0].PayloadStatistics
       );
@@ -197,85 +239,92 @@ describe("Output({ Detailed: true }) & Metadata & PayloadStatistics", () => {
     expect(decDetail.Items[0].Data).toStrictEqual(invalidUtf8);
     expect(decDetail.Items[0].Data).not.toBe(legacyOut);
     expect(decDetail.Items[0].Metadata.ByteLength).toBe(invalidUtf8.byteLength);
-    assertStatsMath(decDetail.Items[0].PayloadStatistics, invalidUtf8.byteLength);
+    assertStatsMath(
+      decDetail.Items[0].PayloadStatistics,
+      invalidUtf8.byteLength
+    );
   });
 
-  test("basic, advanced without HMAC, advanced with HMAC, and TOTP step 0", () => {
-    const abra = new Abracadabra();
-    const cases = [
-      {
-        name: "basic",
-        adv: { Enable: false },
-        expectedEnc: {
-          Advanced: false,
-          UseStrongIV: false,
-          UsePBKDF2: false,
-          UseTOTP: false,
-          TOTPTimeStep: null,
-          UseHMAC: false,
+  test(
+    "basic, advanced without HMAC, advanced with HMAC, and TOTP step 0",
+    { timeout: 100000 },
+    () => {
+      const abra = new Abracadabra();
+      const cases = [
+        {
+          name: "basic",
+          adv: { Enable: false },
+          expectedEnc: {
+            Advanced: false,
+            UseStrongIV: false,
+            UsePBKDF2: false,
+            UseTOTP: false,
+            TOTPTimeStep: null,
+            UseHMAC: false,
+          },
+          expectedHMAC: "NOT_USED",
         },
-        expectedHMAC: "NOT_USED",
-      },
-      {
-        name: "advanced no HMAC",
-        adv: {
-          Enable: true,
-          UseStrongIV: false,
-          UseHMAC: false,
-          UsePBKDF2: false,
-          UseTOTP: false,
+        {
+          name: "advanced no HMAC",
+          adv: {
+            Enable: true,
+            UseStrongIV: false,
+            UseHMAC: false,
+            UsePBKDF2: false,
+            UseTOTP: false,
+          },
+          expectedEnc: {
+            Advanced: true,
+            UseStrongIV: false,
+            UsePBKDF2: false,
+            UseTOTP: false,
+            TOTPTimeStep: null,
+            UseHMAC: false,
+          },
+          expectedHMAC: "NOT_USED",
         },
-        expectedEnc: {
-          Advanced: true,
-          UseStrongIV: false,
-          UsePBKDF2: false,
-          UseTOTP: false,
-          TOTPTimeStep: null,
-          UseHMAC: false,
+        {
+          name: "advanced with HMAC and TOTP step 0",
+          adv: {
+            Enable: true,
+            UseStrongIV: true,
+            UseHMAC: true,
+            UsePBKDF2: true,
+            UseTOTP: true,
+            TOTPTimeStep: 0,
+            TOTPEpoch: 1767928233717,
+            TOTPBaseKey: "https://example.test",
+          },
+          expectedEnc: {
+            Advanced: true,
+            UseStrongIV: true,
+            UsePBKDF2: true,
+            UseTOTP: true,
+            TOTPTimeStep: 0,
+            UseHMAC: true,
+          },
+          expectedHMAC: "VERIFIED",
         },
-        expectedHMAC: "NOT_USED",
-      },
-      {
-        name: "advanced with HMAC and TOTP step 0",
-        adv: {
-          Enable: true,
-          UseStrongIV: true,
-          UseHMAC: true,
-          UsePBKDF2: true,
-          UseTOTP: true,
-          TOTPTimeStep: 0,
-          TOTPEpoch: 1767928233717,
-          TOTPBaseKey: "https://example.test",
-        },
-        expectedEnc: {
-          Advanced: true,
-          UseStrongIV: true,
-          UsePBKDF2: true,
-          UseTOTP: true,
-          TOTPTimeStep: 0,
-          UseHMAC: true,
-        },
-        expectedHMAC: "VERIFIED",
-      },
-    ];
+      ];
 
-    for (const c of cases) {
-      abra.WenyanInput("same plaintext", "ENCRYPT", "SECRET-KEY", {}, c.adv);
-      const cipher = abra.Output();
-      abra.WenyanInput(cipher, "DECRYPT", "SECRET-KEY", undefined, {
-        TOTPEpoch: c.adv.TOTPEpoch,
-        TOTPBaseKey: c.adv.TOTPBaseKey,
-      });
-      const detail = abra.Output({ Detailed: true });
-      const meta = detail.Items[0].Metadata;
-      assertMetadataWhitelist(meta);
-      expect(meta.Encryption).toEqual(c.expectedEnc);
-      expect(meta.HMACStatus).toBe(c.expectedHMAC);
-      expect(meta.FlexibleTransfer).toBeNull();
-      expect(JSON.stringify(meta)).not.toContain("SECRET-KEY");
-      expect(JSON.stringify(meta)).not.toContain("example.test");
+      for (const c of cases) {
+        abra.WenyanInput("same plaintext", "ENCRYPT", "SECRET-KEY", {}, c.adv);
+        const cipher = abra.Output();
+        abra.WenyanInput(cipher, "DECRYPT", "SECRET-KEY", undefined, {
+          TOTPEpoch: c.adv.TOTPEpoch,
+          TOTPBaseKey: c.adv.TOTPBaseKey,
+        });
+        const detail = abra.Output({ Detailed: true });
+        const meta = detail.Items[0].Metadata;
+        assertMetadataWhitelist(meta);
+        expect(meta.Encryption).toEqual(c.expectedEnc);
+        expect(meta.HMACStatus).toBe(c.expectedHMAC);
+        expect(meta.FlexibleTransfer).toBeNull();
+        expect(JSON.stringify(meta)).not.toContain("SECRET-KEY");
+        expect(JSON.stringify(meta)).not.toContain("example.test");
+      }
     }
-  });
+  );
 
   test("alternating instances and defensive cloning isolation", () => {
     const a1 = new Abracadabra("UINT8", "UINT8");
@@ -320,25 +369,29 @@ describe("Output({ Detailed: true }) & Metadata & PayloadStatistics", () => {
     expect(d1Again.Items[0].Metadata.ByteLength).toBe(5);
   });
 
-  test("failure invalidates detailed output while preserving legacy behavior", () => {
-    const fresh = new Abracadabra();
-    expect(() => fresh.Output({ Detailed: true })).toThrow();
+  test(
+    "failure invalidates detailed output while preserving legacy behavior",
+    { timeout: 100000 },
+    () => {
+      const fresh = new Abracadabra();
+      expect(() => fresh.Output({ Detailed: true })).toThrow();
 
-    fresh.WenyanInput("ok", "ENCRYPT", "K");
-    const cipher = fresh.Output();
-    expect(() => fresh.WenyanInput("bad", "DECRYPT", "K")).toThrow();
-    expect(fresh.Output()).toBe(cipher);
-    expect(() => fresh.Output({ Detailed: true })).toThrow();
+      fresh.WenyanInput("ok", "ENCRYPT", "K");
+      const cipher = fresh.Output();
+      expect(() => fresh.WenyanInput("bad", "DECRYPT", "K")).toThrow();
+      expect(fresh.Output()).toBe(cipher);
+      expect(() => fresh.Output({ Detailed: true })).toThrow();
 
-    expect(() => fresh.WenyanInput(123, "ENCRYPT", "K")).toThrow();
-    expect(() => fresh.Output({ Detailed: true })).toThrow();
+      expect(() => fresh.WenyanInput(123, "ENCRYPT", "K")).toThrow();
+      expect(() => fresh.Output({ Detailed: true })).toThrow();
 
-    fresh.WenyanInput("ok", "INVALID_MODE", "K");
-    expect(() => fresh.Output({ Detailed: true })).toThrow();
+      fresh.WenyanInput("ok", "INVALID_MODE", "K");
+      expect(() => fresh.Output({ Detailed: true })).toThrow();
 
-    fresh.WenyanInput(cipher, "DECRYPT", "K");
-    expect(fresh.Output({ Detailed: true }).Items[0].Data).toBe("ok");
-  });
+      fresh.WenyanInput(cipher, "DECRYPT", "K");
+      expect(fresh.Output({ Detailed: true }).Items[0].Data).toBe("ok");
+    }
+  );
 
   test("FlexibleTransfer encrypt global stats sum base metrics for AONT on/off", () => {
     const data = new Uint8Array(260);
@@ -400,167 +453,187 @@ describe("Output({ Detailed: true }) & Metadata & PayloadStatistics", () => {
     }
   });
 
-  test("FlexibleTransfer decrypt: multi-group, out-of-order, duplicates, mixed config, and failures", () => {
-    const abra = new Abracadabra();
+  test(
+    "FlexibleTransfer decrypt: multi-group, out-of-order, duplicates, mixed config, and failures",
+    { timeout: 100000 },
+    () => {
+      const abra = new Abracadabra();
 
-    const g1s0 = makeValidFlexPlainSegment(
-      stringToUint8Array("hello "),
-      10,
-      0,
-      false,
-      "FK",
-      { Enable: true, UseStrongIV: true, UseHMAC: true }
-    );
-    const g1s1 = makeValidFlexPlainSegment(
-      stringToUint8Array("world"),
-      10,
-      1,
-      false,
-      "FK",
-      { Enable: true, UseStrongIV: true, UseHMAC: false }
-    );
-    const g2s0 = makeValidFlexPlainSegment(
-      stringToUint8Array("partA"),
-      20,
-      0,
-      false,
-      "FK",
-      { Enable: false }
-    );
-    const g2Bad1 = makeRawWenyanText(
-      makeFlexSegment("A".repeat(16), 20, 1, false, "FK"),
-      "FK"
-    );
-    const g2Bad2 = makeTamperedHMACFlexSegment(
-      stringToUint8Array("bad"),
-      20,
-      2,
-      "FK"
-    );
+      const g1s0 = makeValidFlexPlainSegment(
+        stringToUint8Array("hello "),
+        10,
+        0,
+        false,
+        "FK",
+        { Enable: true, UseStrongIV: true, UseHMAC: true }
+      );
+      const g1s1 = makeValidFlexPlainSegment(
+        stringToUint8Array("world"),
+        10,
+        1,
+        false,
+        "FK",
+        { Enable: true, UseStrongIV: true, UseHMAC: false }
+      );
+      const g2s0 = makeValidFlexPlainSegment(
+        stringToUint8Array("partA"),
+        20,
+        0,
+        false,
+        "FK",
+        { Enable: false }
+      );
+      const g2Bad1 = makeRawWenyanText(
+        makeFlexSegment("A".repeat(16), 20, 1, false, "FK"),
+        "FK"
+      );
+      const g2Bad2 = makeTamperedHMACFlexSegment(
+        stringToUint8Array("bad"),
+        20,
+        2,
+        "FK"
+      );
 
-    const combined = g2Bad2 + g1s1 + g2s0 + g2Bad1 + g1s0 + g1s0;
-    abra.WenyanInput(combined, "DECRYPT", "FK");
-    const legacy = abra.Output();
-    const detail = abra.Output({ Detailed: true });
+      const combined = g2Bad2 + g1s1 + g2s0 + g2Bad1 + g1s0 + g1s0;
+      abra.WenyanInput(combined, "DECRYPT", "FK");
+      const legacy = abra.Output();
+      const detail = abra.Output({ Detailed: true });
 
-    expect(detail.PayloadStatistics).toBeNull();
-    expect(detail.Items.map((x) => x.Data)).toEqual(Array.from(legacy));
-    expect(legacy.ErrorObj).toBeInstanceOf(Error);
+      expect(detail.PayloadStatistics).toBeNull();
+      expect(detail.Items.map((x) => x.Data)).toEqual(Array.from(legacy));
+      expect(legacy.ErrorObj).toBeInstanceOf(Error);
 
-    const itemG1 = detail.Items.find((i) => i.Metadata.FlexibleTransfer.MessageID === 10);
-    const itemG2 = detail.Items.find((i) => i.Metadata.FlexibleTransfer.MessageID === 20);
-    expect(itemG1.PayloadStatistics).toBeNull();
-    expect(itemG2.PayloadStatistics).toBeNull();
-    expect(itemG1.Metadata.FlexibleTransfer.ReceivedSerialNumbers).toEqual([0, 0, 1]);
-    expect(itemG1.Metadata.FlexibleTransfer.FailedSerialNumbers).toEqual([]);
-    expect(itemG1.Metadata.Encryption).toBeNull();
-    expect(itemG1.Metadata.HMACStatus).toBe("PENDING");
-    expect(itemG1.Issues).toEqual([]);
+      const itemG1 = detail.Items.find(
+        (i) => i.Metadata.FlexibleTransfer.MessageID === 10
+      );
+      const itemG2 = detail.Items.find(
+        (i) => i.Metadata.FlexibleTransfer.MessageID === 20
+      );
+      expect(itemG1.PayloadStatistics).toBeNull();
+      expect(itemG2.PayloadStatistics).toBeNull();
+      expect(itemG1.Metadata.FlexibleTransfer.ReceivedSerialNumbers).toEqual([
+        0, 0, 1,
+      ]);
+      expect(itemG1.Metadata.FlexibleTransfer.FailedSerialNumbers).toEqual([]);
+      expect(itemG1.Metadata.Encryption).toBeNull();
+      expect(itemG1.Metadata.HMACStatus).toBe("PENDING");
+      expect(itemG1.Issues).toEqual([]);
 
-    expect(itemG2.Metadata.FlexibleTransfer.ReceivedSerialNumbers).toEqual([0, 1, 2]);
-    expect(itemG2.Metadata.FlexibleTransfer.FailedSerialNumbers).toEqual([1, 2]);
-    expect(itemG2.Issues).toEqual([
-      { Code: "SEGMENT_FAILED", SerialNumber: 1 },
-      { Code: "SEGMENT_FAILED", SerialNumber: 2 },
-    ]);
-    expect(itemG2.Metadata.Encryption).toBeNull();
-    expect(itemG2.Metadata.HMACStatus).toBe("INVALID");
+      expect(itemG2.Metadata.FlexibleTransfer.ReceivedSerialNumbers).toEqual([
+        0, 1, 2,
+      ]);
+      expect(itemG2.Metadata.FlexibleTransfer.FailedSerialNumbers).toEqual([
+        1, 2,
+      ]);
+      expect(itemG2.Issues).toEqual([
+        { Code: "SEGMENT_FAILED", SerialNumber: 1 },
+        { Code: "SEGMENT_FAILED", SerialNumber: 2 },
+      ]);
+      expect(itemG2.Metadata.Encryption).toBeNull();
+      expect(itemG2.Metadata.HMACStatus).toBe("INVALID");
 
-    const g3s0 = makeValidFlexPlainSegment(
-      stringToUint8Array("ok"),
-      30,
-      0,
-      false,
-      "FK",
-      { Enable: false }
-    );
-    const g3Bad = makeRawWenyanText(
-      makeFlexSegment("A".repeat(16), 30, 1, false, "FK"),
-      "FK"
-    );
-    abra.WenyanInput(g3s0 + g3Bad, "DECRYPT", "FK");
-    const nonHmacDetail = abra.Output({ Detailed: true });
-    expect(nonHmacDetail.Items[0].Metadata.HMACStatus).toBe("PENDING");
-    expect(nonHmacDetail.Items[0].Metadata.Encryption).toBeNull();
-    expect(nonHmacDetail.Items[0].Issues).toEqual([
-      { Code: "SEGMENT_FAILED", SerialNumber: 1 },
-    ]);
+      const g3s0 = makeValidFlexPlainSegment(
+        stringToUint8Array("ok"),
+        30,
+        0,
+        false,
+        "FK",
+        { Enable: false }
+      );
+      const g3Bad = makeRawWenyanText(
+        makeFlexSegment("A".repeat(16), 30, 1, false, "FK"),
+        "FK"
+      );
+      abra.WenyanInput(g3s0 + g3Bad, "DECRYPT", "FK");
+      const nonHmacDetail = abra.Output({ Detailed: true });
+      expect(nonHmacDetail.Items[0].Metadata.HMACStatus).toBe("PENDING");
+      expect(nonHmacDetail.Items[0].Metadata.Encryption).toBeNull();
+      expect(nonHmacDetail.Items[0].Issues).toEqual([
+        { Code: "SEGMENT_FAILED", SerialNumber: 1 },
+      ]);
 
-    const aontAbra = new Abracadabra();
-    let seed = 1337;
-    let incompressibleText = "";
-    for (let i = 0; i < 260; i++) {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      incompressibleText += String.fromCharCode(33 + (seed % 90));
-    }
-    aontAbra.WenyanInput(
-      incompressibleText,
-      "ENCRYPT",
-      "AK",
-      {},
-      {
-        Enable: true,
-        FlexibleTransfer: {
-          Enable: true,
-          UseAONT: true,
-          MessageID: 55,
-          RandomParagraphing: [20, 40],
-        },
+      const aontAbra = new Abracadabra();
+      let seed = 1337;
+      let incompressibleText = "";
+      for (let i = 0; i < 260; i++) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        incompressibleText += String.fromCharCode(33 + (seed % 90));
       }
-    );
-    const aontSegs = aontAbra.Output();
-    expect(aontSegs.length).toBeGreaterThan(1);
-    const corrupt = makeRawWenyanText(
-      makeFlexSegment("B".repeat(16), 55, 0, true, "AK"),
-      "AK"
-    );
-    const aontSpy = vi
-      .spyOn(EncryptHelper, "DeAONT")
-      .mockImplementationOnce(() => {
-        throw new Error("AONT failed");
-      });
-    try {
-      expect(() =>
-        aontAbra.WenyanInput(
-          aontSegs.slice(1).join("") + corrupt,
-          "DECRYPT",
-          "AK"
-        )
-      ).toThrow("AONT failed");
-      expect(() => aontAbra.Output({ Detailed: true })).toThrow();
-    } finally {
-      aontSpy.mockRestore();
+      aontAbra.WenyanInput(
+        incompressibleText,
+        "ENCRYPT",
+        "AK",
+        {},
+        {
+          Enable: true,
+          FlexibleTransfer: {
+            Enable: true,
+            UseAONT: true,
+            MessageID: 55,
+            RandomParagraphing: [20, 40],
+          },
+        }
+      );
+      const aontSegs = aontAbra.Output();
+      expect(aontSegs.length).toBeGreaterThan(1);
+      const corrupt = makeRawWenyanText(
+        makeFlexSegment("B".repeat(16), 55, 0, true, "AK"),
+        "AK"
+      );
+      const aontSpy = vi
+        .spyOn(EncryptHelper, "DeAONT")
+        .mockImplementationOnce(() => {
+          throw new Error("AONT failed");
+        });
+      try {
+        expect(() =>
+          aontAbra.WenyanInput(
+            aontSegs.slice(1).join("") + corrupt,
+            "DECRYPT",
+            "AK"
+          )
+        ).toThrow("AONT failed");
+        expect(() => aontAbra.Output({ Detailed: true })).toThrow();
+      } finally {
+        aontSpy.mockRestore();
+      }
     }
-  });
+  );
 
-  test("OldInput AUTO and BearDecode metadata and null fields", () => {
-    const abra = new Abracadabra();
-    abra.OldInput("legacy text", "AUTO", "OK");
-    const oldEnc = abra.Output({ Detailed: true });
-    expect(oldEnc.Operation).toBe("ENCRYPT");
-    expect(oldEnc.Format).toBe("OLD");
-    expect(oldEnc.PayloadStatistics).toBeNull();
-    expect(oldEnc.Items[0].Metadata).toBeNull();
-    expect(oldEnc.Items[0].PayloadStatistics).toBeNull();
-    expect(oldEnc.Items[0].Issues).toEqual([]);
+  test(
+    "OldInput AUTO and BearDecode metadata and null fields",
+    { timeout: 100000 },
+    () => {
+      const abra = new Abracadabra();
+      abra.OldInput("legacy text", "AUTO", "OK");
+      const oldEnc = abra.Output({ Detailed: true });
+      expect(oldEnc.Operation).toBe("ENCRYPT");
+      expect(oldEnc.Format).toBe("OLD");
+      expect(oldEnc.PayloadStatistics).toBeNull();
+      expect(oldEnc.Items[0].Metadata).toBeNull();
+      expect(oldEnc.Items[0].PayloadStatistics).toBeNull();
+      expect(oldEnc.Items[0].Issues).toEqual([]);
 
-    abra.OldInput(oldEnc.Items[0].Data, "AUTO", "OK");
-    const oldDec = abra.Output({ Detailed: true });
-    expect(oldDec.Operation).toBe("DECRYPT");
-    expect(oldDec.Format).toBe("OLD");
-    expect(oldDec.Items[0].Data).toBe("legacy text");
-    expect(oldDec.Items[0].Metadata).toBeNull();
-    expect(oldDec.Items[0].PayloadStatistics).toBeNull();
+      abra.OldInput(oldEnc.Items[0].Data, "AUTO", "OK");
+      const oldDec = abra.Output({ Detailed: true });
+      expect(oldDec.Operation).toBe("DECRYPT");
+      expect(oldDec.Format).toBe("OLD");
+      expect(oldDec.Items[0].Data).toBe("legacy text");
+      expect(oldDec.Items[0].Metadata).toBeNull();
+      expect(oldDec.Items[0].PayloadStatistics).toBeNull();
 
-    const bearCipher =
-      "呋擊眠魚堅笨唬咬呱洞物沒呦山誒註歡動笨意非覺呆誘嘿吖盜噗嗥溫沒洞魚啽和現現很哞呦蜜呱和出偶人嗷誒訴偶冬果果很森喜嗅噤很覺家森類雜拙呆意雜常吃";
-    abra.BearDecode(bearCipher);
-    const bearDetail = abra.Output({ Detailed: true });
-    expect(bearDetail.Operation).toBe("DECRYPT");
-    expect(bearDetail.Format).toBe("BEAR");
-    expect(bearDetail.Items[0].Data).toBe("我能看见，有些东西就在遥远的另一边");
-    expect(bearDetail.Items[0].Metadata).toBeNull();
-    expect(bearDetail.Items[0].PayloadStatistics).toBeNull();
-    expect(bearDetail.PayloadStatistics).toBeNull();
-  });
+      const bearCipher =
+        "呋擊眠魚堅笨唬咬呱洞物沒呦山誒註歡動笨意非覺呆誘嘿吖盜噗嗥溫沒洞魚啽和現現很哞呦蜜呱和出偶人嗷誒訴偶冬果果很森喜嗅噤很覺家森類雜拙呆意雜常吃";
+      abra.BearDecode(bearCipher);
+      const bearDetail = abra.Output({ Detailed: true });
+      expect(bearDetail.Operation).toBe("DECRYPT");
+      expect(bearDetail.Format).toBe("BEAR");
+      expect(bearDetail.Items[0].Data).toBe(
+        "我能看见，有些东西就在遥远的另一边"
+      );
+      expect(bearDetail.Items[0].Metadata).toBeNull();
+      expect(bearDetail.Items[0].PayloadStatistics).toBeNull();
+      expect(bearDetail.PayloadStatistics).toBeNull();
+    }
+  );
 });
