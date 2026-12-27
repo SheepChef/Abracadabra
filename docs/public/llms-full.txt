@@ -1,6 +1,6 @@
 ﻿# Abracadabra（魔曰）完整参考手册（LLM Full Context）
 
-- 版本：`v3.8.2-rc1`
+- 版本：`v3.8.2`
 - [官网](/)
 - 仓库：https://github.com/SheepChef/Abracadabra
 - [精简索引](./llms.txt)
