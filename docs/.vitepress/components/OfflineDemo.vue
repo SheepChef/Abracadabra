@@ -27,9 +27,9 @@ onBeforeUnmount(() => {
       <svg class="offline-visual" viewBox="0 0 480 280" fill="none">
         <defs>
           <radialGradient id="enclave-glow" cx="36%" cy="50%" r="42%">
-            <stop offset="0%" stop-color="#98dbc5" stop-opacity="0.11" />
-            <stop offset="55%" stop-color="#c68cff" stop-opacity="0.04" />
-            <stop offset="100%" stop-color="#17171c" stop-opacity="0" />
+            <stop offset="0%" stop-color="#c5a2ef" stop-opacity="0.11" />
+            <stop offset="55%" stop-color="#c5a2ef" stop-opacity="0.04" />
+            <stop offset="100%" stop-color="#19191d" stop-opacity="0" />
           </radialGradient>
           <radialGradient id="grid-vignette" cx="38%" cy="50%" r="50%">
             <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
@@ -46,8 +46,8 @@ onBeforeUnmount(() => {
             <stop offset="100%" stop-color="#15151a" />
           </linearGradient>
           <linearGradient id="tile-rim" x1="174" y1="106" x2="174" y2="174" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#98dbc5" stop-opacity="0.48" />
-            <stop offset="48%" stop-color="#c68cff" stop-opacity="0.22" />
+            <stop offset="0%" stop-color="#c5a2ef" stop-opacity="0.48" />
+            <stop offset="48%" stop-color="#c5a2ef" stop-opacity="0.22" />
             <stop offset="100%" stop-color="#ffffff" stop-opacity="0.06" />
           </linearGradient>
           <linearGradient id="seam-grad" x1="0" y1="52" x2="0" y2="228" gradientUnits="userSpaceOnUse">
@@ -73,8 +73,8 @@ onBeforeUnmount(() => {
         <circle cx="174" cy="140" r="68" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1" />
 
         <!-- Contained local pulse & orbital trace -->
-        <circle class="enclave-ripple" cx="174" cy="140" r="38" stroke="#98dbc5" stroke-width="1" vector-effect="non-scaling-stroke" />
-        <circle class="enclave-orbit" cx="174" cy="140" r="68" stroke="#98dbc5" stroke-width="1.5" stroke-linecap="round" />
+        <circle class="enclave-ripple" cx="174" cy="140" r="38" stroke="#c5a2ef" stroke-width="1" vector-effect="non-scaling-stroke" />
+        <circle class="enclave-orbit" cx="174" cy="140" r="68" stroke="#c5a2ef" stroke-width="1.5" stroke-linecap="round" />
 
         <!-- Specular hardware/enclave glass tile -->
         <rect
@@ -106,9 +106,9 @@ onBeforeUnmount(() => {
           stroke-linecap="round"
           stroke-linejoin="round"
         >
-          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" fill="#c68cff" fill-opacity="0.08" />
+          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" fill="#c5a2ef" fill-opacity="0.08" />
           <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-          <circle cx="12" cy="16.5" r="1.2" fill="#98dbc5" stroke="none" />
+          <circle cx="12" cy="16.5" r="1.2" fill="#c5a2ef" stroke="none" />
         </g>
 
         <!-- Air-gap hairline divider -->
@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
         <g transform="translate(384 140) scale(1.65) translate(-12 -12)">
           <path
             d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"
-            fill="#17171c"
+            fill="#19191d"
             stroke="#5a5368"
             stroke-width="1.35"
             stroke-linecap="round"
@@ -129,7 +129,7 @@ onBeforeUnmount(() => {
             y1="4.5"
             x2="19.5"
             y2="19.5"
-            stroke="#17171c"
+            stroke="#19191d"
             stroke-width="3.2"
             stroke-linecap="round"
           />
@@ -155,14 +155,14 @@ onBeforeUnmount(() => {
   border: 1px solid #ffffff16;
   border-radius: 13px;
   overflow: hidden;
-  background: #202026;
+  background: #232327;
   box-shadow: 0 24px 64px #06050a4d;
 }
 
 .offline-stage {
   border: 1px solid #ffffff12;
   border-radius: 9px;
-  background: #17171c;
+  background: #19191d;
   overflow: hidden;
 }
 

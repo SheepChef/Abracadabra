@@ -1,6 +1,6 @@
 # WebAssembly 部署
 
-前往[Release 页面](https://github.com/SheepChef/Abracadabra/releases/latest)下载编译好的 WebAssembly `.wasm` 文件。
+前往[Release 页面](https://github.com/SheepChef/Abracadabra/releases/latest)下载编译好的 WebAssembly `.wasm` 文件，或通过 `npm install abracadabra-cn` 后在 `dist/abracadabra-cn.wasm` 中获取。
 
 然后，推荐使用 [**wasmtime**](https://github.com/bytecodealliance/wasmtime) 来调用它，其他 Runtime 不做特别兼容。
 
@@ -111,18 +111,12 @@ except Exception as e:
 
 首先，拉取仓库，安装 [**Javy**](https://github.com/bytecodealliance/javy)，配置恰当的环境。
 
-然后，像编译普通 JS 库一样，执行：
+然后执行：
 
 ```sh
 npm install
 
-npm run build
+npm run build:wasm
 ```
 
-在输出文件夹中，找到 `abracadabra-cn-javy.js`
-
-然后用 Javy 在命令行中编译：
-
-```sh
-javy build "Path/to/abracadabra-cn-javy.js" -o "path/Output.wasm"
-```
+编译完成后，在 `dist/` 文件夹中即可找到 `abracadabra-cn.wasm`。

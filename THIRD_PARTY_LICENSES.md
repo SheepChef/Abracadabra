@@ -802,8 +802,8 @@ License: MIT
 Copyright (c) 2016 JackeyGao
 
 **Scope of use:** This corpus is a source for a portion of Abracadabra's
-classical-poetry Dilution rule-set corpus and for **all of its Song ci
-Dilution rule-set corpus**. Abracadabra builds its generated rule-set data
+classical-poetry Dilution rule-set corpus and a portion of its classical ci
+Dilution rule-set corpus. Abracadabra builds its generated rule-set data
 from selected poetry and ci texts through corpus extraction, cleaning,
 filtering, and rule-set compilation. The resulting Abracadabra datasets are
 modified, purpose-specific products, not an unchanged redistribution of the
@@ -840,6 +840,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+---
+
+## shiyun-corpus (classical ci corpus)
+
+Upstream: https://github.com/Cohenjikan/shiyun-corpus
+
+License: Per-record upstream provenance; Abracadabra uses only classical ci records marked as Public Domain (`PD`).
+
+**Scope of use:** Used solely to expand Abracadabra's classical ci (C-type) Dilution rule-set corpus. No modern, copyrighted, or non-commercial records from `shiyun-corpus`, and no code from the parent `shiyun` project, are included. The selected texts undergo extraction, cleaning, filtering, and compilation into Abracadabra's rule-set format rather than verbatim redistribution.
 
 # Historical / Deprecated Components
 

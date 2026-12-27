@@ -96,7 +96,7 @@ watch(traceUnlocked, (value) => {
   padding: 5px;
   border: 1px solid #ffffff16;
   border-radius: 13px;
-  background: #202026;
+  background: #232327;
   overflow: hidden;
   box-shadow: 0 24px 64px #06050a4d;
 }
@@ -104,7 +104,7 @@ watch(traceUnlocked, (value) => {
 .pipeline-stage {
   border: 1px solid #ffffff12;
   border-radius: 9px;
-  background: #17171c;
+  background: #19191d;
   padding-top: 8px;
 }
 
@@ -123,7 +123,7 @@ watch(traceUnlocked, (value) => {
   align-items: center;
   padding: 10px 0 12px;
   background: none;
-  color: #8f7e99;
+  color: #aaa8b2;
   font: 11px var(--vp-font-family-base);
   white-space: nowrap;
   cursor: pointer;
@@ -139,19 +139,19 @@ watch(traceUnlocked, (value) => {
 }
 
 .trace-tabs button[aria-pressed="true"] {
-  background: #c68cff0e;
-  color: #e0bdfc;
+  background: #c5a2ef0e;
+  color: #f0e4ff;
 }
 
 .trace-tabs button[aria-pressed="true"]>span {
-  color: #c68cff;
+  color: #c5a2ef;
 }
 
 .trace-tabs i {
   position: absolute;
   bottom: 0;
   height: 1px;
-  background: #c68cff;
+  background: #c5a2ef;
   width: 100%;
   transform-origin: left;
   transition: transform 0.1s linear;
@@ -172,13 +172,13 @@ watch(traceUnlocked, (value) => {
   gap: 12px;
   padding: 10px 14px;
   border-bottom: 1px solid #ffffff0b;
-  color: #8c789c;
+  color: #aaa8b2;
   font: 11px var(--vp-font-family-mono);
 }
 
 .trace-text {
   padding: 17px 14px;
-  color: #b5a3c4;
+  color: #cecdd5;
   font: 15px/1.85 var(--vp-font-family-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -190,7 +190,7 @@ watch(traceUnlocked, (value) => {
 
 .trace-text.wenyan {
   font: 16px/1.9 var(--abra-font-serif);
-  color: #9f92ad;
+  color: #b5b4bc;
   letter-spacing: 0.5px;
 }
 
@@ -211,15 +211,15 @@ watch(traceUnlocked, (value) => {
 }
 
 .payload.tone-0 {
-  color: #c68cff;
+  color: #c5a2ef;
 }
 
 .payload.tone-1 {
-  color: #98dbc5;
+  color: #b0b8ef;
 }
 
 .payload.tone-2 {
-  color: #edb597;
+  color: #d9c3f2;
 }
 
 .materialize-enter-active {
@@ -247,7 +247,7 @@ watch(traceUnlocked, (value) => {
 }
 
 .trace-tabs button:focus-visible {
-  outline: 2px solid #c68cff;
+  outline: 2px solid #c5a2ef;
   outline-offset: 3px;
 }
 
@@ -300,7 +300,7 @@ watch(traceUnlocked, (value) => {
   }
 
   .trace-window.is-unlocked {
-    border-color: #c68cff4d;
+    border-color: #c5a2ef4d;
   }
 }
 

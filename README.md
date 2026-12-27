@@ -275,6 +275,7 @@ Abracadabra 以最常用的部分汉字为密本，对大小写拉丁字母，�
 - [**noble-hashes**](https://github.com/paulmillr/noble-hashes) 哈希和PBKDF2算法实现 _©Paul Miller_, **MIT** License.
 - [**Erya-dataset**](https://huggingface.co/datasets/RUCAIBox/Erya-dataset) 文言稀释基础语料库(一般古文) _©RUCAIBox_, **Apache-2.0** License.
 - [**chinese-poetry**](https://github.com/chinese-poetry/chinese-poetry) 文言稀释基础语料库(诗/词) _©JackeyGao_, **MIT** License.
+- [**shiyun-corpus**](https://github.com/Cohenjikan/shiyun-corpus) 文言稀释基础语料库(词)，**Public Domain** (per-record upstream provenance).
 - [**pako**](https://github.com/nodeca/pako) GZIP压缩实现 _©Vitaly Puzrin/Andrei Tuputcyn_, **MIT** License.
 - [**fzstd**](https://github.com/101arrowz/fzstd) ZSTD压缩实现 _©Arjun Barrett_, **MIT** License.
 - [**js-base64**](https://github.com/dankogai/js-base64) Base64编码工具实现 _©Dan Kogai_, **BSD-3-Clause** License.

@@ -82,7 +82,7 @@ abra.WenyanInput(
       SampleMode: "SMART",      // "SMART" | "RANDOM"
       PayloadDistribution: "UNIFORM", // "UNIFORM" | "CONCENTRATE"
       PoemAutoLineBreak: true,
-      StyleRandomIndex: 50,     // 0~100
+      StyleRandomIndex: 90,     // 0~100
       Corpus: null,             // null = 自动加载内置 Std 语料库
     },
   }
@@ -134,6 +134,8 @@ if (messages.ErrorObj) throw messages.ErrorObj;
 
 ### 3.3 加载外部自定义稀释语料库
 
+单个 `.dilution` 文件可用 `await Abracadabra.DilutionCorpus.fromFile(file)` 导入。浏览器传 File 或 Blob，Node.js 也可以对已读取的 Buffer 调用 `Abracadabra.DilutionCorpus.fromBytes(buffer)`。两者都返回可直接传入 `DilutionConfig.Corpus` 的实例。用 `corpus.toBytes()` 导出整个库。
+
 ```js
 // manifest / B / S / C 可为 JSON 字符串或已解析对象；
 // B/S/C 支持分片数组 [firstPartWithMetadata, part2, ...]，至少提供其中一种。
@@ -171,7 +173,7 @@ const bytes = dec.Output(); // Uint8Array
 | `WenyanConfig.RandomIndex` | 整数 `0..100` | `50` | 抛错 |
 | `WenyanConfig.RandomParagraphing` | `[min, max]`，`min >= 20, max <= 200, min <= max`（载荷字数） | `[20, 80]` | 抛错 |
 | `DilutionConfig.DilutionTargetRate` | `[0.01, 1]`，最多两位小数 | `0.18` | 抛错 |
-| `DilutionConfig.StyleRandomIndex` | 整数 `0..100` | `50` | 抛错 |
+| `DilutionConfig.StyleRandomIndex` | 整数 `0..100` | `90` | 抛错 |
 | `AdvancedEncConfig.TOTPTimeStep` | 整数 `0..15` | `4`（2 小时） | 抛错 |
 | `FlexibleTransferConfig.MessageID` | `-1`（随机）或 `0..4095` | `-1` | 抛错 |
 | `FlexibleTransferConfig.RandomParagraphing` | `[min, max]`，`min >= 10, max <= 380, min <= max`（字节数） | `[20, 80]` | 抛错 |

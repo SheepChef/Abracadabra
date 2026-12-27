@@ -10,8 +10,6 @@
  *
  */
 
-declare module "abracadabra-cn";
-
 export interface WenyanConfig {
   /** 指定是否为密文添加标点符号，默认 true/添加; */
   PunctuationMark?: boolean;
@@ -104,7 +102,7 @@ export interface DilutionConfig {
   Corpus?: DilutionCorpus | null;
   /** 古诗词每条模板后自动单换行，默认 false；段落仍使用双换行 */
   PoemAutoLineBreak?: boolean;
-  /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 50。*/
+  /** 每次生成，在选择文体时的随机性，应当是[0~100]之间的整数。此参数越低，文体的选择将越与载荷率的取值、语料库的载荷率分布相关，默认 90。*/
   StyleRandomIndex?: number;
 }
 
@@ -198,6 +196,8 @@ export type DilutionCorpusJSONInput =
   | [DilutionCorpusJSON, ...(DilutionCorpusJSONPartObj | string)[]];
 
 export interface DilutionCorpus {
+  /** 将当前语料库的全部文体导出为一个 .dilution 文件。 */
+  toBytes(): Uint8Array & { readonly buffer: ArrayBuffer };
   /** 规则库尺寸。 */
   readonly Tier: DilutionCorpusTier;
   /** 已初始化的一般古文 Corpus；未提供 B 时为 null。 */
@@ -214,11 +214,100 @@ export interface CallbackObj {
   /** 回调数据的值 */
   Value?: any;
 }
+export type AbracadabraIOMode = "TEXT" | "UINT8";
+export type AbracadabraMode = "ENCRYPT" | "DECRYPT";
+export type AbracadabraOldMode = "ENCRYPT" | "DECRYPT" | "AUTO";
+export type AbracadabraFormat = "WENYAN" | "OLD" | "BEAR";
+export type AbracadabraData<M extends AbracadabraIOMode> = M extends "TEXT"
+  ? string
+  : Uint8Array;
+export type AbracadabraLegacyArray<T> = T[] & { ErrorObj?: unknown };
+export type HMACVerificationStatus =
+  | "VERIFIED"
+  | "NOT_USED"
+  | "INVALID"
+  | "PENDING";
+
+/** 从密文解析出的加密配置元数据。 */
+export interface DecryptionEncryptionMetadata {
+  Advanced: boolean;
+  UseStrongIV: boolean;
+  UsePBKDF2: boolean;
+  UseTOTP: boolean;
+  TOTPTimeStep: number | null;
+  UseHMAC: boolean;
+}
+
+/** 灵活传输分段重组元数据。 */
+export interface FlexibleTransferMetadata {
+  MessageID: number;
+  UseAONT: boolean;
+  ReceivedSerialNumbers: number[];
+  FailedSerialNumbers: number[];
+}
+
+/** 现代文言解密元数据。 */
+export interface DecryptionMetadata {
+  /** 恢复后的明文原始字节长度。 */
+  ByteLength: number;
+  Encryption: DecryptionEncryptionMetadata | null;
+  HMACStatus: HMACVerificationStatus;
+  FlexibleTransfer: FlexibleTransferMetadata | null;
+}
+
+/** 现代文言加解密载荷统计信息（加解密两侧均以明文为 Input、密文为 Output）。 */
+export interface PayloadStatistics {
+  InputByteLength: number;
+  OutputByteLength: number;
+  OutputCharacterCount: number;
+  PayloadCharacterCount: number;
+  PayloadRatio: number | null;
+  BitsPerCharacter: number | null;
+  BitsPerPayloadCharacter: number | null;
+  ExpansionRatio: number | null;
+}
+
+/** 分段解密中的可恢复失败诊断项。 */
+export interface DetailedOutputIssue {
+  Code: "SEGMENT_FAILED";
+  SerialNumber: number;
+}
+
+export interface DetailedOutputItem<T> {
+  Data: T;
+  Metadata: DecryptionMetadata | null;
+  PayloadStatistics: PayloadStatistics | null;
+  Issues: DetailedOutputIssue[];
+}
+
+/** `Output({ Detailed: true })` 的结构化返回对象。 */
+export interface DetailedOutput<T> {
+  Operation: AbracadabraMode;
+  Format: AbracadabraFormat;
+  Items: DetailedOutputItem<T>[];
+  PayloadStatistics: PayloadStatistics | null;
+}
+
+export interface OutputOptions {
+  /** 仅严格传入 `true` 时返回详细结果对象。 */
+  Detailed?: boolean;
+}
+
+export type AbracadabraRawOutput<M extends AbracadabraIOMode> =
+  M extends AbracadabraIOMode
+    ? AbracadabraData<M> | AbracadabraLegacyArray<AbracadabraData<M>>
+    : never;
+
+export type AbracadabraDetailedOutput<M extends AbracadabraIOMode> =
+  M extends AbracadabraIOMode ? DetailedOutput<AbracadabraData<M>> : never;
 
 type Callback = (Data: CallbackObj) => any;
-export class Abracadabra {
+
+// 宽默认实例接口与构造值分离，兼顾裸类型 Abracadabra 赋值与 new Abracadabra() 的默认推断。
+export interface AbracadabraConstructor {
+  readonly prototype: Abracadabra;
   /** 文言文生成配置构造函数。 */
-  static WenyanConfig: new (
+  WenyanConfig: new (
     PunctuationMark?: boolean,
     RandomIndex?: number,
     DilutionConfigObj?: DilutionConfig,
@@ -228,7 +317,7 @@ export class Abracadabra {
     Traditional?: boolean
   ) => WenyanConfig;
   /** 高级加密配置构造函数。 */
-  static AdvancedEncConfig: new (
+  AdvancedEncConfig: new (
     Enable?: boolean,
     UseStrongIV?: boolean,
     UseHMAC?: boolean,
@@ -240,14 +329,14 @@ export class Abracadabra {
     FlexibleTransfer?: FlexibleTransferConfig
   ) => AdvancedEncConfig;
   /** 灵活传输配置构造函数。 */
-  static FlexibleTransferConfig: new (
+  FlexibleTransferConfig: new (
     Enable?: boolean,
     UseAONT?: boolean,
     MessageID?: number,
     RandomParagraphing?: [number, number]
   ) => FlexibleTransferConfig;
   /** 密文稀释配置构造函数。 */
-  static DilutionConfig: new (
+  DilutionConfig: new (
     Enable?: boolean,
     DilutionTargetRate?: number,
     FilterMode?: "ALL" | "ESSAY" | "POEM" | "LYRIC",
@@ -259,20 +348,28 @@ export class Abracadabra {
     StyleRandomIndex?: number
   ) => DilutionConfig;
   /** 语料库构造函数；不传 Manifest 时加载内置语料库。 */
-  static DilutionCorpus: new (
-    Manifest?: DilutionCorpusSourceManifestObj | string | null,
-    B?: DilutionCorpusJSONInput | null,
-    S?: DilutionCorpusJSONInput | null,
-    C?: DilutionCorpusJSONInput | null
-  ) => DilutionCorpus;
+  DilutionCorpus: {
+    new (
+      Manifest?: DilutionCorpusSourceManifestObj | string | null,
+      B?: DilutionCorpusJSONInput | null,
+      S?: DilutionCorpusJSONInput | null,
+      C?: DilutionCorpusJSONInput | null
+    ): DilutionCorpus;
+    /** 从 .dilution 文件字节同步加载，支持 Node.js Buffer。 */
+    fromBytes(bytes: Uint8Array | ArrayBuffer): DilutionCorpus;
+    /** 从浏览器 File、Blob 或已经读取的二进制数据加载。 */
+    fromFile(
+      file: { arrayBuffer(): Promise<ArrayBuffer> } | Uint8Array | ArrayBuffer
+    ): Promise<DilutionCorpus>;
+  };
   /** 调试回调数据构造函数。 */
-  static CallbackObj: new (Type?: string, Value?: any) => CallbackObj;
-  static TEXT: "TEXT";
-  static UINT8: "UINT8";
+  CallbackObj: new (Type?: string, Value?: any) => CallbackObj;
+  TEXT: "TEXT";
+  UINT8: "UINT8";
 
-  static ENCRYPT: "ENCRYPT";
-  static DECRYPT: "DECRYPT";
-  static AUTO: "AUTO";
+  ENCRYPT: "ENCRYPT";
+  DECRYPT: "DECRYPT";
+  AUTO: "AUTO";
 
   /**
    * Abracadabra 魔曰加密
@@ -286,8 +383,19 @@ export class Abracadabra {
    * @copyright Copyright (C) 2025-2026 SheepChef (a.k.a. Haruka Hokuto)
    * @license AIPL-1.2
    */
-  constructor(inputType?: "TEXT" | "UINT8", outputType?: "TEXT" | "UINT8");
+  new <
+    I extends AbracadabraIOMode = "TEXT",
+    O extends AbracadabraIOMode = "TEXT"
+  >(
+    inputType?: I,
+    outputType?: O
+  ): Abracadabra<I, O>;
+}
 
+export interface Abracadabra<
+  I extends AbracadabraIOMode = AbracadabraIOMode,
+  O extends AbracadabraIOMode = AbracadabraIOMode
+> {
   /**
    * 魔曰 文言文加密模式
    *
@@ -296,12 +404,12 @@ export class Abracadabra {
    * @param {string} key 指定密钥，默认是 ABRACADABRA;
    * @param {WenyanConfig} WenyanConfigObj 文言文的生成配置;
    * @param {AdvancedEncConfig} AdvancedEncObj 指定是否启用安全加密特性;
-   * @param {Callback}callback 回调函数，获取执行过程中特定位置的结果数据，调试时使用
+   * @param {Callback} callback 回调函数，获取执行过程中特定位置的结果数据，调试时使用
    * @return {number} 成功则返回 0（失败不会返回，会抛出异常）
    */
   WenyanInput(
-    input: string | Uint8Array,
-    mode: "ENCRYPT" | "DECRYPT",
+    input: AbracadabraData<I>,
+    mode: AbracadabraMode,
     key?: string,
     WenyanConfigObj?: WenyanConfig,
     AdvancedEncObj?: AdvancedEncConfig,
@@ -318,8 +426,8 @@ export class Abracadabra {
    * @return {number} 成功则返回 0（失败不会返回，会抛出异常）
    */
   OldInput(
-    input: string | Uint8Array,
-    mode: "ENCRYPT" | "DECRYPT" | "AUTO",
+    input: AbracadabraData<I>,
+    mode: AbracadabraOldMode,
     key?: string,
     q?: boolean
   ): number;
@@ -336,8 +444,8 @@ export class Abracadabra {
    * @return {number} 成功则返回 0（失败不会返回，会抛出异常）
    */
   Input(
-    input: string | Uint8Array,
-    mode: "ENCRYPT" | "DECRYPT" | "AUTO",
+    input: AbracadabraData<I>,
+    mode: AbracadabraOldMode,
     key?: string,
     q?: boolean
   ): number;
@@ -357,8 +465,8 @@ export class Abracadabra {
    * @return {number} 成功则返回 0（失败不会返回，会抛出异常）
    */
   Input_Next(
-    input: string | Uint8Array,
-    mode: "ENCRYPT" | "DECRYPT",
+    input: AbracadabraData<I>,
+    mode: AbracadabraMode,
     key?: string,
     q?: boolean,
     r?: number,
@@ -379,7 +487,15 @@ export class Abracadabra {
 
   /**
    * 魔曰 获取加密/解密后的结果
-   * @returns {string | Uint8Array} 根据此前指定的输出类型，可能是字符串或字节数组；或者分段传输输出的多个结果
+   *
+   * 传入 `{ Detailed: true }` 时返回包含元数据、载荷统计与诊断信息的详细结果对象；
+   * 否则返回与历史版本兼容的原始字符串、字节数组或分段结果数组。
    */
-  Output(): string | Uint8Array | string[] | Uint8Array[];
+  Output(Options: { Detailed: true }): AbracadabraDetailedOutput<O>;
+  Output(Options?: { Detailed?: false }): AbracadabraRawOutput<O>;
+  Output(
+    Options: OutputOptions
+  ): AbracadabraRawOutput<O> | AbracadabraDetailedOutput<O>;
 }
+
+export declare const Abracadabra: AbracadabraConstructor;

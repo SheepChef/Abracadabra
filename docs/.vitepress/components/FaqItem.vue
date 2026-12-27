@@ -108,7 +108,7 @@ onBeforeUnmount(() => animation?.cancel());
 }
 .open .faq-icon {
   transform: rotate(45deg);
-  stroke: #c68cff;
+  stroke: #c5a2ef;
 }
 .answer-body {
   overflow: hidden;
@@ -119,19 +119,19 @@ onBeforeUnmount(() => animation?.cancel());
 .answer-inner p {
   font-size: 13px;
   line-height: 1.9;
-  color: #aca0b7;
+  color: #b6b4bd;
   margin: 0;
 }
 .answer-inner a {
   display: inline-block;
   text-decoration: none;
   font-size: 12px;
-  color: #c99be9;
+  color: #c5a2ef;
   margin-top: 12px;
 }
 .question:focus-visible,
 .answer-inner a:focus-visible {
-  outline: 2px solid #c68cff;
+  outline: 2px solid #c5a2ef;
   outline-offset: 4px;
 }
 @media (max-width: 640px) {

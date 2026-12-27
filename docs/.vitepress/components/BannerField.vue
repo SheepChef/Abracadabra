@@ -19,7 +19,7 @@ let elapsed = 0,
   copyBounds;
 const pointer = { inside: false, x: 0, y: 0 };
 const light = { x: 0, y: 0, initialized: false };
-const palette = ["#c68cff", "#98dbc5", "#edb597"];
+const palette = ["#c5a2ef", "#b0b8ef", "#d9c3f2"];
 const smoothstep = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);

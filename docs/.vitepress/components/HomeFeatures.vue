@@ -381,7 +381,7 @@ abra.WenyanInput(
 <style scoped>
 .home-features {
   --line: #ffffff12;
-  --muted: #96909f;
+  --muted: #aaa8b2;
   color: #eae9ef;
 }
 
@@ -393,7 +393,7 @@ abra.WenyanInput(
 .home-features a:focus-visible,
 .home-features button:focus-visible,
 .home-features pre:focus-visible {
-  outline: 2px solid #c68cff;
+  outline: 2px solid #c5a2ef;
   outline-offset: 5px;
 }
 
@@ -415,7 +415,7 @@ abra.WenyanInput(
   margin-left: 2px;
   display: block;
   font-size: 11px;
-  color: #b795d2;
+  color: #aaa8b2;
   letter-spacing: 1.1px;
   margin-bottom: 14px;
 }
@@ -441,12 +441,12 @@ abra.WenyanInput(
 .integration-copy h2 > span,
 .questions-heading h2 > span,
 .community-section h2 > span {
-  color: #b1a2bf;
+  color: #bdb6c9;
 }
 
 .section-intro p,
 .integration-copy > p {
-  color: #a19aa9;
+  color: #b6b4bd;
   font-size: 14px;
   line-height: 1.95;
   margin-top: 12px;
@@ -458,7 +458,7 @@ abra.WenyanInput(
 .questions-heading > a {
   display: inline-flex;
   gap: 10px;
-  color: #cba5e9;
+  color: #c5a2ef;
   font-size: 13px;
   margin-top: 23px;
 }
@@ -472,7 +472,7 @@ abra.WenyanInput(
   min-width: 0;
   border: 1px solid #ffffff16;
   border-radius: 13px;
-  background: #202026;
+  background: #232327;
   padding: 5px;
   box-shadow: 0 24px 64px #06050a4d;
 }
@@ -480,7 +480,7 @@ abra.WenyanInput(
 .security-stage {
   border: 1px solid #ffffff12;
   border-radius: 9px;
-  background: #17171c;
+  background: #19191d;
   padding: 17px 18px 18px;
 }
 
@@ -502,8 +502,8 @@ abra.WenyanInput(
   left: 3px;
   width: calc((100% - 6px) / var(--n, 3));
   border-radius: 4px;
-  background: #c68cff1a;
-  box-shadow: inset 0 0 0 1px #c68cff26;
+  background: #c5a2ef1a;
+  box-shadow: inset 0 0 0 1px #c5a2ef26;
   pointer-events: none;
   transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -513,7 +513,7 @@ abra.WenyanInput(
   z-index: 1;
   padding: 7px 6px;
   min-width: 0;
-  color: #8f839c;
+  color: #aaa8b2;
   font-size: 12px;
   border-radius: 4px;
   background: none;
@@ -522,7 +522,7 @@ abra.WenyanInput(
 }
 
 .security-presets button[aria-pressed="true"] {
-  color: #e4c6ff;
+  color: #f0e4ff;
 }
 
 .security-presets button:hover {
@@ -551,14 +551,14 @@ abra.WenyanInput(
   border-radius: 4px;
   width: 19px;
   height: 19px;
-  color: #8a739c;
+  color: #aaa8b2;
   transition: background 0.4s, color 0.4s;
 }
 
 .enabled .option-check {
-  background: #98dbc512;
-  border-color: #98dbc538;
-  color: #98dbc5;
+  background: #c5a2ef12;
+  border-color: #c5a2ef38;
+  color: #c5a2ef;
 }
 
 .security-option > div {
@@ -569,12 +569,12 @@ abra.WenyanInput(
 
 .security-option code {
   font: 12px var(--vp-font-family-mono);
-  color: #cbbbd9;
+  color: #dad8e0;
 }
 
 .security-option > div > span {
   font-size: 11px;
-  color: #9586a3;
+  color: #aaa8b2;
 }
 
 .security-result {
@@ -583,14 +583,14 @@ abra.WenyanInput(
   justify-content: space-between;
   padding: 20px 0 4px;
   font-size: 11px;
-  color: #a190ae;
+  color: #aaa8b2;
 }
 
 .security-result strong {
   font-size: 24px;
   font-weight: 500;
   line-height: 1;
-  color: #d4aff6;
+  color: #c5a2ef;
   font-variant-numeric: tabular-nums;
 }
 
@@ -598,7 +598,7 @@ abra.WenyanInput(
   font-size: 11px;
   font-weight: 400;
   margin-left: 6px;
-  color: #a28eaf;
+  color: #aaa8b2;
 }
 
 .number-enter-active,
@@ -659,14 +659,14 @@ abra.WenyanInput(
   border: 1px solid #ffffff16;
   border-radius: 13px;
   overflow: hidden;
-  background: #202026;
+  background: #232327;
   box-shadow: 0 24px 64px #06050a4d;
 }
 
 .code-stage {
   border: 1px solid #ffffff12;
   border-radius: 9px;
-  background: #17171c;
+  background: #19191d;
   overflow: hidden;
 }
 
@@ -676,10 +676,10 @@ abra.WenyanInput(
   justify-content: space-between;
   gap: 12px;
   padding: 12px 18px;
-  color: #bba9c8;
+  color: #d3d2da;
   font: 12px/1.8 var(--vp-font-family-mono);
   border-bottom: 1px solid var(--line);
-  background: #131318;
+  background: #232327;
   overflow-wrap: anywhere;
 }
 
@@ -690,7 +690,7 @@ abra.WenyanInput(
 
 .install-line button {
   background: none;
-  color: #9683a6;
+  color: #aaa8b2;
   font: 11px var(--vp-font-family-base);
   padding: 3px 4px;
   white-space: nowrap;
@@ -706,22 +706,22 @@ abra.WenyanInput(
   padding: 21px 18px;
   margin: 0;
   font: 12px/1.9 var(--vp-font-family-mono);
-  color: #c3b9cf;
+  color: #cdccd5;
 }
 
 .code-purple {
-  color: #c68cff;
+  color: #c5a2ef;
 }
 
 .code-mint {
-  color: #98dbc5;
+  color: #b0b8ef;
 }
 
 .code-caret {
   display: inline-block;
   height: 13px;
   width: 5px;
-  background: #c68cff;
+  background: #c5a2ef;
   margin-left: 3px;
   vertical-align: middle;
   animation: caret 1.2s step-end infinite;
@@ -734,7 +734,7 @@ abra.WenyanInput(
   padding: 14px 0;
   border-top: 1px solid var(--line);
   font-size: 11px;
-  color: #a688bd !important;
+  color: #c5a2ef !important;
 }
 
 .questions-section {
@@ -768,7 +768,7 @@ abra.WenyanInput(
 
 .community-section p {
   font-size: 14px;
-  color: #9e8fa8;
+  color: #b6b4bd;
   line-height: 1.9;
 }
 
@@ -856,12 +856,16 @@ abra.WenyanInput(
   transform: translateX(3px);
 }
 
+.community-buttons a:focus-visible {
+  outline-color: #c68cff;
+}
+
 .community-tertiary {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   font-size: 13px;
-  color: #9e91ad !important;
+  color: #aaa8b2 !important;
   transition: color 0.2s;
 }
 
@@ -1053,7 +1057,11 @@ abra.WenyanInput(
   }
 
   .community-primary,
-  .community-secondary {
+  .home-features .community-primary:focus-visible {
+  outline-color: #c68cff;
+}
+
+.community-secondary {
     font-size: 13px;
     min-height: 36px;
     padding: 0 15px;

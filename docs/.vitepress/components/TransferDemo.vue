@@ -154,7 +154,7 @@ const visibleTokens = (tokens) =>
   padding: 5px;
   border: 1px solid #ffffff16;
   border-radius: 13px;
-  background: #202026;
+  background: #232327;
   overflow: hidden;
   box-shadow: 0 24px 64px #06050a4d;
 }
@@ -163,7 +163,7 @@ const visibleTokens = (tokens) =>
   min-width: 0;
   border: 1px solid #ffffff12;
   border-radius: 9px;
-  background: #17171c;
+  background: #19191d;
   padding: 14px 16px 16px;
   overflow: hidden;
 }
@@ -183,7 +183,7 @@ const visibleTokens = (tokens) =>
   align-items: center;
   gap: 8px;
   font-size: 11px;
-  color: #a99db8;
+  color: #d8d7df;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -192,13 +192,13 @@ const visibleTokens = (tokens) =>
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #c68cff;
+  background: #c5a2ef;
   transition: background 0.4s;
 }
 
 .transfer-phase i.sorting,
 .transfer-phase i.done {
-  background: #98dbc5;
+  background: #b0b8ef;
 }
 
 .slot-meter {
@@ -227,15 +227,15 @@ const visibleTokens = (tokens) =>
 }
 
 .slot-pip.active {
-  background: #c68cff16;
-  border-color: #c68cff42;
+  background: #c5a2ef16;
+  border-color: #c5a2ef42;
   color: #dfbfff;
 }
 
 .slot-pip.sorted {
-  background: #98dbc514;
-  border-color: #98dbc542;
-  color: #98dbc5;
+  background: #b0b8ef14;
+  border-color: #b0b8ef42;
+  color: #b0b8ef;
 }
 
 .letter-stage {
@@ -330,7 +330,7 @@ const visibleTokens = (tokens) =>
 }
 
 .letter-card.sorted {
-  border-color: #98dbc533;
+  border-color: #b0b8ef33;
 }
 
 .letter-number {
@@ -341,8 +341,8 @@ const visibleTokens = (tokens) =>
   height: 24px;
   padding: 0 6px;
   border-radius: 5px;
-  background: #c68cff14;
-  border: 1px solid #c68cff38;
+  background: #c5a2ef14;
+  border: 1px solid #c5a2ef38;
   font: 11px/1 var(--vp-font-family-mono);
   font-variant-numeric: tabular-nums;
   color: #ddb8ff;
@@ -354,9 +354,9 @@ const visibleTokens = (tokens) =>
 }
 
 .letter-card.sorted .letter-number {
-  background: #98dbc512;
-  border-color: #98dbc538;
-  color: #98dbc5;
+  background: #b0b8ef12;
+  border-color: #b0b8ef38;
+  color: #b0b8ef;
 }
 
 .letter-fragment {
@@ -364,7 +364,7 @@ const visibleTokens = (tokens) =>
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  color: #c5bcd0;
+  color: #b5b4bc;
   font: 16px/1.8 var(--abra-font-serif);
   letter-spacing: 0.6px;
   -webkit-mask-image: linear-gradient(90deg, #000 84%, transparent 100%);
@@ -378,7 +378,7 @@ const visibleTokens = (tokens) =>
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #98dbc514;
+  background: #b0b8ef14;
   flex-shrink: 0;
 }
 
@@ -386,7 +386,7 @@ const visibleTokens = (tokens) =>
   width: 12px;
   height: 12px;
   fill: none;
-  stroke: #98dbc5;
+  stroke: #b0b8ef;
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -409,7 +409,7 @@ const visibleTokens = (tokens) =>
   flex-direction: column;
   justify-content: center;
   padding: 24px;
-  border: 1px solid #98dbc533;
+  border: 1px solid #b0b8ef33;
   border-radius: 9px;
   background: linear-gradient(180deg, #1d1f26f5 0%, #17181ef5 100%);
   box-shadow:
@@ -432,7 +432,7 @@ const visibleTokens = (tokens) =>
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #98dbc5;
+  color: #b0b8ef;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -442,7 +442,7 @@ const visibleTokens = (tokens) =>
   width: 15px;
   height: 15px;
   fill: none;
-  stroke: #98dbc5;
+  stroke: #b0b8ef;
   stroke-width: 1.4;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -489,15 +489,15 @@ const visibleTokens = (tokens) =>
 }
 
 .payload.tone-0 {
-  color: #c68cff;
+  color: #c5a2ef;
 }
 
 .payload.tone-1 {
-  color: #98dbc5;
+  color: #b0b8ef;
 }
 
 .payload.tone-2 {
-  color: #edb597;
+  color: #d9c3f2;
 }
 
 @media (max-width: 640px) {

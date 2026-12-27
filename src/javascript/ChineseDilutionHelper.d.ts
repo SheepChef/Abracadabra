@@ -100,6 +100,15 @@ export type DilutionCorpusJSONInput =
   | [DilutionCorpusJSON, ...(DilutionCorpusJSONPartObj | string)[]];
 
 export class DilutionCorpus {
+  /** 从 .dilution 文件字节同步加载，支持 Node.js Buffer。 */
+  static fromBytes(bytes: Uint8Array | ArrayBuffer): DilutionCorpus;
+  /** 从浏览器 File、Blob 或已经读取的二进制数据加载。 */
+  static fromFile(
+    file: { arrayBuffer(): Promise<ArrayBuffer> } | Uint8Array | ArrayBuffer
+  ): Promise<DilutionCorpus>;
+  /** 将当前语料库的全部文体导出为一个 .dilution 文件。 */
+  toBytes(): Uint8Array & { readonly buffer: ArrayBuffer };
+
   /**
    *
    * Dilution Corpus 规则库容器
